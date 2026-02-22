@@ -1,0 +1,16 @@
+{
+  "name": "ide-compiladores",
+  "version": "1.0.0",
+  "description": "IDE para la materia de Compiladores I",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "keywords": [],
+  "author": "Gustavo Mojica, Miguel Angel Torres, Emiliano Jahír Espinoza",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^40.6.0"
+  }
+}

@@ -1,0 +1,23 @@
+# Dependencias de Node (la más importante)
+node_modules/
+npm-debug.log*
+
+# Archivos del sistema (Para que no subas basura de Mac y ellos de Windows)
+.DS_Store
+Thumbs.db
+
+# Distribución/Build de Electron (Cuando empaqueten el .app o .exe)
+dist/
+out/
+
+# Python (Archivos temporales del compilador)
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Archivos de configuración de editores
+.vscode/
+.idea/

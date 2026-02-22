@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self';
+                 style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;
+                 script-src 'self' https://cdn.jsdelivr.net;
+                 font-src 'self' https://cdn.jsdelivr.net;
+                 img-src 'self' data:;">
+  <title>Proyecto Compiladores</title>
+  <link rel="stylesheet" href="src/styles.css">
+
+  <!-- Monaco Editor desde CDN -->
+  <link rel="stylesheet"
+        data-name="vs/editor/editor.main"
+        href="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/editor/editor.main.css">
+</head>
+<body>
+
+<div id="app">
+
+  <!-- Barra de herramientas -->
+  <div id="toolbar">
+
+    <!-- Grupo Archivo -->
+    <div class="toolbar-group">
+      <button class="toolbar-btn" data-action="new" title="Nuevo (Ctrl+N)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="12" y1="18" x2="12" y2="12"/>
+          <line x1="9" y1="15" x2="15" y2="15"/>
+        </svg>
+        <span>Nuevo</span>
+      </button>
+      <button class="toolbar-btn" data-action="open" title="Abrir (Ctrl+O)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span>Abrir</span>
+      </button>
+      <button class="toolbar-btn" data-action="save" title="Guardar (Ctrl+S)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+          <polyline points="17 21 17 13 7 13 7 21"/>
+          <polyline points="7 3 7 8 15 8"/>
+        </svg>
+        <span>Guardar</span>
+      </button>
+      <button class="toolbar-btn" data-action="save-as" title="Guardar como (Ctrl+Shift+S)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+          <polyline points="17 21 17 13 7 13 7 21"/>
+          <polyline points="7 3 7 8 15 8"/>
+          <line x1="12" y1="17" x2="12" y2="11" stroke-dasharray="2 2"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="toolbar-separator"></div>
+
+    <!-- Grupo Compilar -->
+    <div class="toolbar-group">
+      <button class="toolbar-btn" data-action="phase-lexico" title="Análisis Léxico (F5)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="4 7 4 4 20 4 20 7"/>
+          <line x1="9" y1="20" x2="15" y2="20"/>
+          <line x1="12" y1="4" x2="12" y2="20"/>
+        </svg>
+        <span>Léxico</span>
+      </button>
+      <button class="toolbar-btn" data-action="phase-sintactico" title="Análisis Sintáctico (F6)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="5" r="3"/>
+          <line x1="12" y1="8" x2="12" y2="14"/>
+          <circle cx="6" cy="19" r="3"/>
+          <circle cx="18" cy="19" r="3"/>
+          <line x1="12" y1="14" x2="6" y2="16"/>
+          <line x1="12" y1="14" x2="18" y2="16"/>
+        </svg>
+        <span>Sintáctico</span>
+      </button>
+      <button class="toolbar-btn" data-action="phase-semantico" title="Análisis Semántico (F7)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2v-4M9 21H5a2 2 0 0 1-2-2v-4"/>
+        </svg>
+        <span>Semántico</span>
+      </button>
+      <button class="toolbar-btn" data-action="phase-hashtable" title="Hash Table (F9)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="4" y1="9" x2="20" y2="9"/>
+          <line x1="4" y1="15" x2="20" y2="15"/>
+          <line x1="10" y1="3" x2="8" y2="21"/>
+          <line x1="16" y1="3" x2="14" y2="21"/>
+        </svg>
+        <span>Hash Table</span>
+      </button>
+      <button class="toolbar-btn" data-action="phase-intermedio" title="Código Intermedio (F8)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="16 18 22 12 16 6"/>
+          <polyline points="8 6 2 12 8 18"/>
+        </svg>
+        <span>Intermedio</span>
+      </button>
+    </div>
+
+    <div class="toolbar-separator"></div>
+
+    <!-- Botón ejecutar -->
+    <div class="toolbar-group">
+      <button class="toolbar-btn btn-run" data-action="execute" title="Ejecutar (F10)">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        <span>Ejecutar</span>
+      </button>
+    </div>
+
+    <!-- Título dinámico -->
+    <span class="toolbar-title" id="toolbar-title">Proyecto Compiladores</span>
+  </div>
+
+  <!-- Sección principal del workspace con los 3 paneles-->
+  <div id="workspace">
+
+    <!-- ── Panel Editor (centro-izquierda) ── -->
+    <div id="editor-panel">
+      <div id="editor-header">
+        <span class="file-icon">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+        </span>
+        <span class="file-name" id="file-name">Sin título</span>
+        <span class="modified-dot" id="modified-dot" title="Archivo modificado"></span>
+      </div>
+      <div id="editor-container">
+        <!-- Monaco Editor aquí -->
+      </div>
+    </div>
+
+    <!-- Panel Derecho (análisis) -->
+    <div id="right-panel">
+      <div class="tab-bar" id="right-tabs">
+        <button class="tab-btn active" data-tab="tab-lexico">Léxico</button>
+        <button class="tab-btn" data-tab="tab-sintactico">Sintáctico</button>
+        <button class="tab-btn" data-tab="tab-semantico">Semántico</button>
+        <button class="tab-btn" data-tab="tab-hashtable">Hash Table</button>
+        <button class="tab-btn" data-tab="tab-intermedio">Cód. Intermedio</button>
+      </div>
+      <div class="tab-content-area" id="right-content">
+        <!-- Léxico -->
+        <div class="tab-pane active" id="tab-lexico">
+          <div class="placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <polyline points="4 7 4 4 20 4 20 7"/>
+              <line x1="9" y1="20" x2="15" y2="20"/>
+              <line x1="12" y1="4" x2="12" y2="20"/>
+            </svg>
+            <span>Ejecuta el análisis léxico para ver los tokens</span>
+          </div>
+        </div>
+        <!-- Sintáctico -->
+        <div class="tab-pane" id="tab-sintactico">
+          <div class="placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="12" cy="5" r="3"/><line x1="12" y1="8" x2="12" y2="14"/>
+              <circle cx="6" cy="19" r="3"/><circle cx="18" cy="19" r="3"/>
+              <line x1="12" y1="14" x2="6" y2="16"/><line x1="12" y1="14" x2="18" y2="16"/>
+            </svg>
+            <span>Ejecuta el análisis sintáctico para ver el árbol</span>
+          </div>
+        </div>
+        <!-- Semántico -->
+        <div class="tab-pane" id="tab-semantico">
+          <div class="placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18"/>
+            </svg>
+            <span>Ejecuta el análisis semántico para ver los resultados</span>
+          </div>
+        </div>
+        <!-- Hash Table -->
+        <div class="tab-pane" id="tab-hashtable">
+          <div class="placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/>
+              <line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/>
+            </svg>
+            <span>Ejecuta la fase de Hash Table</span>
+          </div>
+        </div>
+        <!-- Código Intermedio -->
+        <div class="tab-pane" id="tab-intermedio">
+          <div class="placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <polyline points="16 18 22 12 16 6"/>
+              <polyline points="8 6 2 12 8 18"/>
+            </svg>
+            <span>Ejecuta la generación de código intermedio</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel Inferior (errores y resultados) -->
+    <div id="bottom-panel">
+      <div class="resize-handle-h" id="bottom-resize"></div>
+      <div class="tab-bar" id="bottom-tabs">
+        <button class="tab-btn active" data-tab="tab-err-lexico">
+          Errores Léxicos <span class="tab-badge hidden" id="badge-err-lexico">0</span>
+        </button>
+        <button class="tab-btn" data-tab="tab-err-sintactico">
+          Errores Sintácticos <span class="tab-badge hidden" id="badge-err-sintactico">0</span>
+        </button>
+        <button class="tab-btn" data-tab="tab-err-semantico">
+          Errores Semánticos <span class="tab-badge hidden" id="badge-err-semantico">0</span>
+        </button>
+        <button class="tab-btn" data-tab="tab-resultados">Resultados</button>
+      </div>
+      <div class="tab-content-area" id="bottom-content">
+        <div class="tab-pane active" id="tab-err-lexico">
+          <div class="placeholder">
+            <span>Sin errores léxicos</span>
+          </div>
+        </div>
+        <div class="tab-pane" id="tab-err-sintactico">
+          <div class="placeholder">
+            <span>Sin errores sintácticos</span>
+          </div>
+        </div>
+        <div class="tab-pane" id="tab-err-semantico">
+          <div class="placeholder">
+            <span>Sin errores semánticos</span>
+          </div>
+        </div>
+        <div class="tab-pane" id="tab-resultados">
+          <div class="placeholder">
+            <span>Ejecuta el programa para ver la salida</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /workspace -->
+
+  <!-- Barra de estado -->
+  <div id="statusbar">
+    <div class="left">
+      <div class="status-item" id="compiler-status">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="20 6 9 17 4 12"/>
+        </svg>
+        <span>Listo</span>
+      </div>
+      <div class="status-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+        </svg>
+        <span id="file-path-status">Sin archivo</span>
+      </div>
+    </div>
+    <div class="right">
+      <div class="status-item">
+        <span id="cursor-position">Ln 1, Col 1</span>
+      </div>
+      <div class="status-item">
+        <span>UTF-8</span>
+      </div>
+      <div class="status-item" id="platform-info"></div>
+    </div>
+  </div>
+
+</div><!-- /app -->
+
+<!-- Monaco Editor loader -->
+<script>
+  // Configurar rutas de Monaco antes de cargarlo
+  var require = { paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs' } };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/editor/editor.main.nls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/editor/editor.main.js"></script>
+
+<!-- Renderer principal -->
+<script src="src/renderer.js"></script>
+
+</body>
+</html>
