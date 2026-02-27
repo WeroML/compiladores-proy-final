@@ -5,6 +5,8 @@
  2. Registrar menús nativos (Archivo, Compilar).
  3. Manejar IPC (Inter-process communication) para operaciones de archivo y compilación.
  4. Invocar al compilador Python mediante System Calls (spawn).
+
+ Para inciar: npm start
  */
 
 const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');

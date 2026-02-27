@@ -4,13 +4,29 @@
   "description": "IDE para la materia de Compiladores I",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win"
   },
   "keywords": [],
   "author": "Gustavo Mojica, Miguel Angel Torres, Emiliano Jahír Espinoza",
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "electron": "^40.6.0"
+    "electron": "^40.6.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.uaa.idecompiladores",
+    "productName": "IDE_Compiladores_Fase1",
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }
