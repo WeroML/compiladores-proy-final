@@ -40,7 +40,7 @@ function initMonaco() {
     lineNumbers: 'on',
     minimap: { enabled: false },
     scrollBeyondLastLine: false,
-    wordWrap: 'on',
+    wordWrap: 'off',
     automaticLayout: true,
     renderLineHighlight: 'all',
     cursorBlinking: 'smooth',
@@ -397,6 +397,11 @@ function initToolbar() {
     if (!btn) return;
     const action = btn.dataset.action;
     if (action) handleAction(action);
+  });
+
+  // Botón de cerrar en la pestaña del archivo
+  document.getElementById('tab-close-btn').addEventListener('click', () => {
+    handleAction('close');
   });
 }
 

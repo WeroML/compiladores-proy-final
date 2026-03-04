@@ -178,6 +178,26 @@ html, body {
 
 #editor-header .modified-dot.visible { display: block; }
 
+.tab-close-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.tab-close-btn:hover {
+  background: rgba(243, 139, 168, .20);
+  color: var(--red);
+}
+
 #editor-container {
   flex: 1;
   overflow: hidden;
