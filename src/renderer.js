@@ -414,13 +414,12 @@ function handleAction(action) {
     case 'save':     handleSave();   break;
     case 'save-as':  handleSaveAs(); break;
     case 'close':    handleClose();  break;
-
+    case 'exit':     window.close(); break;
     case 'phase-lexico':     runPhase('lexico');     break;
     case 'phase-sintactico': runPhase('sintactico'); break;
     case 'phase-semantico':  runPhase('semantico');  break;
     case 'phase-intermedio': runPhase('intermedio'); break;
     case 'phase-hashtable':  runPhase('hashtable');  break;
-
     case 'execute':  runExecute(); break;
   }
 }
