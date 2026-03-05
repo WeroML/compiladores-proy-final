@@ -77,7 +77,8 @@ function buildMenu() {
         { label: 'Guardar como…',  accelerator: 'CmdOrCtrl+Shift+S', click: () => sendMenuAction('save-as') },
         { type: 'separator' },
         { label: 'Cerrar archivo', accelerator: 'CmdOrCtrl+W', click: () => sendMenuAction('close')    },
-        ...(!isMac ? [{ type: 'separator' }, { label: 'Salir', accelerator: 'Alt+F4', click: () => app.quit() }] : []),
+        { type: 'separator' },
+        { label: 'Salir', accelerator: isMac ? 'Cmd+Q' : 'Alt+F4', click: () => app.quit() },
       ],
     },
 
