@@ -202,8 +202,13 @@ compiler/<phase>.py  recibe el código por stdin
  
  Fases que se van a usar: lexico, sintactico, semantico, intermedio, hashtable
  */
+
+ //Fases para correr el compilador (Por ahora solo léxico)
 ipcMain.handle('compiler:run-phase', async (_event, phase, code) => {
-  return runPythonScript(`${phase}.py`, code);
+  const scriptMap = {
+    lexico: 'lexer.py',
+  };
+  return runPythonScript(scriptMap[phase] || `${phase}.py`, code);
 });
 
 ipcMain.handle('compiler:execute', async (_event, code) => {

@@ -28,13 +28,63 @@ const compilerStatus  = $('#compiler-status');
 const platformInfo    = $('#platform-info');
 const toolbarTitle    = $('#toolbar-title');
 
+
+// Mapeo del IDE con nuestro lenguaje personalizado para resaltar sintaxis y mostrar errores de forma amigable. 
+// Se registra como un lenguaje nuevo en Monaco.
+const COMPILER_LANGUAGE_ID = 'compiler-custom';
+
+function registerCompilerLanguage() {
+  monaco.languages.register({ id: COMPILER_LANGUAGE_ID });
+
+  monaco.languages.setMonarchTokensProvider(COMPILER_LANGUAGE_ID, {
+    defaultToken: '',
+    ignoreCase: false,
+    tokenizer: {
+      root: [
+        [/\/\*[^]*?\*\//, 'comment.block'],
+        [/\/\/.*$/, 'comment.line'],
+        [/\b(?:if|else|end|do|while|switch|case|int|float|main|cin|cout)\b/, 'keyword.reserved'],
+        [/\b\d+\.\d+\b/, 'number.real'],
+        [/\b\d+\b/, 'number.integer'],
+        [/\+\+|--|[+\-*/%^]/, 'operator.arithmetic'],
+        [/<=|>=|!=|==|<|>|&&|\|\||!/, 'operator.logicalrelational'],
+        [/=/, 'operator.assignment'],
+        [/[(){};,"']/, 'delimiter.symbol'],
+        [/\b[A-Za-z][A-Za-z0-9]*\b/, 'identifier'],
+      ],
+    },
+  });
+
+  monaco.editor.defineTheme('compiler-theme', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [
+      { token: 'number.real', foreground: 'F5C542' },
+      { token: 'number.integer', foreground: 'F5C542' },
+      { token: 'identifier', foreground: '8BD5CA' },
+      { token: 'comment.line', foreground: '6C7086' },
+      { token: 'comment.block', foreground: '6C7086' },
+      { token: 'keyword.reserved', foreground: 'CBA6F7' },
+      { token: 'operator.arithmetic', foreground: 'FAB387' },
+      { token: 'operator.logicalrelational', foreground: '74C7EC' },
+    ],
+    colors: {
+      'editor.background': '#1E1E2E',
+      'editorLineNumber.foreground': '#6C7086',
+      'editorLineNumber.activeForeground': '#CDD6F4',
+    },
+  });
+}
+
 /* -- Editor Monaco -- */
 
 function initMonaco() {
+  registerCompilerLanguage();
+
   editor = monaco.editor.create(editorContainer, {
     value: '// Escribe tu código aquí\n',
-    language: 'plaintext',
-    theme: 'vs-dark',
+    language: COMPILER_LANGUAGE_ID,
+    theme: 'compiler-theme',
     fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace",
     fontSize: 14,
     lineNumbers: 'on',
