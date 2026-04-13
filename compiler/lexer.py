@@ -24,7 +24,7 @@ PALABRAS_RESERVADAS = {
     "cout",
 }
 
-# Lista ordenada de reglas léxicas: (nombre_del_tipo, expresión_regular)
+# Lista ordenada de expresiones regulares: (nombre_del_tipo, expresión_regular)
 # Las reglas más específicas van primero para evitar coincidencias incorrectas.
 REGLAS_TOKENS = [
     ("COMENTARIO_LINEA",       re.compile(r"//[^\n]*")),
@@ -32,6 +32,7 @@ REGLAS_TOKENS = [
     ("ESPACIO_EN_BLANCO",      re.compile(r"[ \t\r]+")),
     ("NUEVA_LINEA",            re.compile(r"\n")),
     ("IDENTIFICADOR_INVALIDO", re.compile(r"\d+[A-Za-z][A-Za-z0-9]*")),  # Ej: 9abc
+    ("REAL_INVALIDO",          re.compile(r"\d+\.[A-Za-z_][A-Za-z0-9_]*")),  # Ej: 32.algo
     ("REAL",                   re.compile(r"\d+\.\d+")),
     ("ENTERO",                 re.compile(r"\d+")),
     ("INCREMENTO",             re.compile(r"\+\+")),
@@ -73,6 +74,57 @@ def avanzar_posicion(lexema, linea, columna):
     longitud_ultima_linea = len(lexema.rsplit("\n", 1)[-1])
     return linea + nuevas_lineas, longitud_ultima_linea + 1
 
+# Intenta reconocer operadores de dos caracteres permitiendo espacios y saltos de línea entre ellos.
+def reconocer_operador_compuesto(codigo_fuente, indice, linea, columna):
+    if indice >= len(codigo_fuente):
+        return None
+
+    caracter_inicial = codigo_fuente[indice]
+    operadores = {
+        "+": {"+": "INCREMENTO"},
+        "-": {"-": "DECREMENTO"},
+        "=": {"=": "RELACIONAL"},
+        "!": {"=": "RELACIONAL"},
+        "<": {"=": "RELACIONAL"},
+        ">": {"=": "RELACIONAL"},
+        "&": {"&": "LOGICO"},
+        "|": {"|": "LOGICO"},
+    }
+
+    if caracter_inicial not in operadores:
+        return None
+
+    linea_actual = linea
+    columna_actual = columna
+
+    # Consumir el primer carácter del operador.
+    linea_actual, columna_actual = avanzar_posicion(caracter_inicial, linea_actual, columna_actual)
+    indice_actual = indice + 1
+
+    # Saltar espacios y saltos de línea de forma lógica, como en la máquina de estados.
+    while indice_actual < len(codigo_fuente) and codigo_fuente[indice_actual] in " \t\r\n":
+        caracter_espacio = codigo_fuente[indice_actual]
+        linea_actual, columna_actual = avanzar_posicion(caracter_espacio, linea_actual, columna_actual)
+        indice_actual += 1
+
+    if indice_actual >= len(codigo_fuente):
+        return None
+
+    caracter_final = codigo_fuente[indice_actual]
+    tipo_token = operadores.get(caracter_inicial, {}).get(caracter_final)
+    if tipo_token is None:
+        return None
+
+    # Consumir el segundo carácter y devolver el operador completo.
+    linea_actual, columna_actual = avanzar_posicion(caracter_final, linea_actual, columna_actual)
+    return {
+        "tipo": tipo_token,
+        "lexema": caracter_inicial + caracter_final,
+        "linea_fin": linea_actual,
+        "columna_fin": columna_actual,
+        "indice_fin": indice_actual + 1,
+    }
+
 # Recorre el código fuente carácter a carácter aplicando las reglas léxicas
 # Devuelve un diccionario con dos listas: 'tokens' y 'errors'
 def analizar(codigo_fuente):
@@ -86,6 +138,22 @@ def analizar(codigo_fuente):
 
     while indice < longitud:
         restante = codigo_fuente[indice:]
+
+        # Primero intentar operadores compuestos con separación lógica de espacios/saltos de línea.
+        operador_compuesto = reconocer_operador_compuesto(codigo_fuente, indice, linea, columna)
+        if operador_compuesto is not None:
+            tokens.append(
+                construir_token(
+                    operador_compuesto["tipo"],
+                    operador_compuesto["lexema"],
+                    linea,
+                    columna,
+                )
+            )
+            linea = operador_compuesto["linea_fin"]
+            columna = operador_compuesto["columna_fin"]
+            indice = operador_compuesto["indice_fin"]
+            continue
 
         # Detección temprana de comentario de bloque sin cerrar
         if restante.startswith("/*"):
@@ -132,6 +200,18 @@ def analizar(codigo_fuente):
                         linea_inicio,
                         columna_inicio,
                         "Identificador inválido: no puede comenzar con un dígito",
+                    )
+                )
+                break
+
+            # Número real seguido de texto alfanumérico → error léxico
+            if tipo_token == "REAL_INVALIDO":
+                errores.append(
+                    construir_error(
+                        lexema,
+                        linea_inicio,
+                        columna_inicio,
+                        "Número real inválido: no puede llevar identificadores pegados después del punto",
                     )
                 )
                 break

@@ -41,16 +41,25 @@ function registerCompilerLanguage() {
     ignoreCase: false,
     tokenizer: {
       root: [
-        [/\/\*[^]*?\*\//, 'comment.block'],
+        [/\/\*/, 'comment.block', '@comment'],
         [/\/\/.*$/, 'comment.line'],
         [/\b(?:if|else|end|do|while|switch|case|int|float|main|cin|cout)\b/, 'keyword.reserved'],
         [/\b\d+\.\d+\b/, 'number.real'],
         [/\b\d+\b/, 'number.integer'],
-        [/\+\+|--|[+\-*/%^]/, 'operator.arithmetic'],
-        [/<=|>=|!=|==|<|>|&&|\|\||!/, 'operator.logicalrelational'],
+        [/\+\+/, 'operator.arithmetic'],
+        [/--/, 'operator.arithmetic'],
+        [/[+\-*/%^]/, 'operator.arithmetic'],
+        [/<=|>=|!=|==/, 'operator.logicalrelational'],
+        [/[<>]/, 'operator.logicalrelational'],
+        [/&&|\|\||!/, 'operator.logicalrelational'],
         [/=/, 'operator.assignment'],
         [/[(){};,"']/, 'delimiter.symbol'],
         [/\b[A-Za-z][A-Za-z0-9]*\b/, 'identifier'],
+      ],
+      comment: [
+        [/[^*]+/, 'comment.block'],
+        [/\*\//, 'comment.block', '@pop'],
+        [/./, 'comment.block'],
       ],
     },
   });
