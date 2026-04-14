@@ -32,7 +32,7 @@ REGLAS_TOKENS = [
     ("ESPACIO_EN_BLANCO",      re.compile(r"[ \t\r]+")),
     ("NUEVA_LINEA",            re.compile(r"\n")),
     ("IDENTIFICADOR_INVALIDO", re.compile(r"\d+[A-Za-z][A-Za-z0-9]*")),  # Ej: 9abc
-    ("REAL_INVALIDO",          re.compile(r"\d+\.[A-Za-z_][A-Za-z0-9_]*")),  # Ej: 32.algo
+    ("REAL_INCOMPLETO",        re.compile(r"\d+\.(?!\d)")),  # Ej: 32.
     ("REAL",                   re.compile(r"\d+\.\d+")),
     ("ENTERO",                 re.compile(r"\d+")),
     ("INCREMENTO",             re.compile(r"\+\+")),
@@ -62,6 +62,10 @@ def construir_error(lexema, linea, columna, mensaje):
         "column": columna,
         "message": mensaje,
     }
+
+# Formatea el lexema para mostrarlo de forma segura entre comillas simples.
+def formatear_lexema(lexema):
+    return lexema.replace("\\", "\\\\").replace("'", "\\'")
 
 # Actualiza la línea y columna actuales después de consumir un lexema.
 # Si el lexema contiene saltos de línea, reinicia la columna
@@ -164,7 +168,7 @@ def analizar(codigo_fuente):
                         "/*",
                         linea,
                         columna,
-                        "Comentario multilínea no cerrado",
+                        f"Comentario multilínea no cerrado: '{formatear_lexema('/*')}'",
                     )
                 )
                 break
@@ -199,19 +203,22 @@ def analizar(codigo_fuente):
                         lexema,
                         linea_inicio,
                         columna_inicio,
-                        "Identificador inválido: no puede comenzar con un dígito",
+                        (
+                            f"Identificador inválido: '{formatear_lexema(lexema)}' "
+                            "(no puede comenzar con un dígito)"
+                        ),
                     )
                 )
                 break
 
-            # Número real seguido de texto alfanumérico → error léxico
-            if tipo_token == "REAL_INVALIDO":
+            # Número real con punto final sin parte decimal → error léxico
+            if tipo_token == "REAL_INCOMPLETO":
                 errores.append(
                     construir_error(
                         lexema,
                         linea_inicio,
                         columna_inicio,
-                        "Número real inválido: no puede llevar identificadores pegados después del punto",
+                        f"Número real incompleto: '{formatear_lexema(lexema)}'",
                     )
                 )
                 break
@@ -235,7 +242,7 @@ def analizar(codigo_fuente):
                 caracter_invalido,
                 linea,
                 columna,
-                f"Carácter inválido: {caracter_invalido}",
+                f"Carácter no reconocido: '{formatear_lexema(caracter_invalido)}'",
             )
         )
         indice += 1
