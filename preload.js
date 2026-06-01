@@ -18,6 +18,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   runPhase:     (phase, code) => ipcRenderer.invoke('compiler:run-phase', phase, code),
   runExecute:   (code)        => ipcRenderer.invoke('compiler:execute', code),
 
+  /* -- AST -- */
+  openAstWindow: (astData) => ipcRenderer.send('ast:open', astData),
+
+  onAstData: (callback) => {
+    ipcRenderer.on('ast:data', (_event, data) => callback(data));
+  },
+
   /* -- Eventos del main → renderer -- */
   onMenuAction: (callback) => {
     ipcRenderer.on('menu-action', (_event, action) => callback(action));

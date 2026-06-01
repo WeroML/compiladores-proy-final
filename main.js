@@ -16,6 +16,8 @@ const { spawn } = require('child_process');
 
 /* --Estado global-- */
 let mainWindow   = null;
+let astWindow    = null;
+let lastAstData  = null;
 let currentFile  = null;               // Ruta del archivo abierto
 
 /* -- Utilidades -- */
@@ -48,6 +50,46 @@ function createWindow() {
   mainWindow.loadFile('index.html');
 
   mainWindow.on('closed', () => { mainWindow = null; });
+}
+
+function openAstWindow(astData) {
+  if (astData) {
+    lastAstData = astData;
+  }
+
+  if (astWindow && !astWindow.isDestroyed()) {
+    astWindow.focus();
+    if (lastAstData) {
+      astWindow.webContents.send('ast:data', lastAstData);
+    }
+    return;
+  }
+
+  astWindow = new BrowserWindow({
+    width:  1200,
+    height: 800,
+    minWidth: 800,
+    minHeight: 600,
+    title: 'AST — Proyecto Compiladores',
+    backgroundColor: '#1e1e2e',
+    parent: mainWindow || undefined,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  });
+
+  astWindow.loadFile('tree.html');
+
+  astWindow.on('closed', () => { astWindow = null; });
+
+  astWindow.webContents.on('did-finish-load', () => {
+    if (lastAstData) {
+      astWindow.webContents.send('ast:data', lastAstData);
+    }
+  });
 }
 
 /* -- Menu nativo -- */
@@ -207,8 +249,13 @@ compiler/<phase>.py  recibe el código por stdin
 ipcMain.handle('compiler:run-phase', async (_event, phase, code) => {
   const scriptMap = {
     lexico: 'lexer.py',
+    sintactico: 'sintactico.py',
   };
   return runPythonScript(scriptMap[phase] || `${phase}.py`, code);
+});
+
+ipcMain.on('ast:open', (_event, astData) => {
+  openAstWindow(astData);
 });
 
 ipcMain.handle('compiler:execute', async (_event, code) => {

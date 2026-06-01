@@ -334,6 +334,21 @@ html, body {
   font-size: 12px;
 }
 
+.ast-tree details {
+  margin-left: 12px;
+  margin-top: 4px;
+}
+
+.ast-tree summary {
+  cursor: pointer;
+  color: var(--text);
+}
+
+.ast-tree .ast-leaf {
+  margin-left: 16px;
+  color: var(--text-dim);
+}
+
 /* Tabla genérica para tokens / hash table */
 .result-table {
   width: 100%;

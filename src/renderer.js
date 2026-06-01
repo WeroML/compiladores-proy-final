@@ -14,6 +14,7 @@ global monaco, electronAPI */
 let editor       = null;   // Instancia de Monaco Editor
 let isModified   = false;
 let currentFileName = 'Sin título';
+let lastAst = null;
 
 /* -- Referencias DOM -- */
 const $ = (sel) => document.querySelector(sel);
@@ -43,7 +44,7 @@ function registerCompilerLanguage() {
       root: [
         [/\/\*/, 'comment.block', '@comment'],
         [/\/\/.*$/, 'comment.line'],
-        [/\b(?:if|else|end|do|while|switch|case|int|float|main|cin|cout)\b/, 'keyword.reserved'],
+        [/\b(?:if|else|end|do|while|switch|case|default|int|float|bool|main|cin|cout)\b/, 'keyword.reserved'],
         [/\b\d+\.\d+\b/, 'number.real'],
         [/\b\d+\b/, 'number.integer'],
         [/\+\+/, 'operator.arithmetic'],
@@ -53,7 +54,7 @@ function registerCompilerLanguage() {
         [/[<>]/, 'operator.logicalrelational'],
         [/&&|\|\||!/, 'operator.logicalrelational'],
         [/=/, 'operator.assignment'],
-        [/[(){};,"']/, 'delimiter.symbol'],
+        [/[(){};,:"']/, 'delimiter.symbol'],
         [/\b[A-Za-z][A-Za-z0-9]*\b/, 'identifier'],
       ],
       comment: [
@@ -258,18 +259,28 @@ async function runPhase(phase) {
     // Intentar parsear JSON del compilador
     try {
       const data = JSON.parse(result.stdout);
+      if (phase === 'sintactico' && data.ast) {
+        lastAst = data.ast;
+        window.electronAPI.openAstWindow(lastAst);
+      }
       populateRightPanel(map.rightTab, data, phase);
       if (map.errorTab && data.errors) {
         populateErrorPanel(map.errorTab, map.badge, data.errors);
       }
       setStatus('Compilación exitosa');
     } catch {
+      if (phase === 'sintactico') {
+        lastAst = null;
+      }
       // Si no es JSON, mostrar como texto plano
       populateRightPanelRaw(map.rightTab, result.stdout);
       setStatus('Compilación exitosa');
     }
   } else {
     // Error o módulo no encontrado
+    if (phase === 'sintactico') {
+      lastAst = null;
+    }
     if (map.errorTab) {
       populateErrorPanelRaw(map.errorTab, map.badge, result.stderr || 'Error desconocido');
     }
@@ -314,6 +325,8 @@ function populateRightPanel(tabId, data, phase) {
     pane.innerHTML = buildTokenTable(data.tokens);
   } else if (phase === 'hashtable' && data.symbols) {
     pane.innerHTML = buildHashTable(data.symbols);
+  } else if (phase === 'sintactico' && data.ast) {
+    pane.innerHTML = renderAstTree(data.ast);
   } else if (phase === 'sintactico' && data.tree) {
     pane.innerHTML = `<pre style="white-space:pre-wrap;margin:0;">${escapeHtml(
       typeof data.tree === 'string' ? data.tree : JSON.stringify(data.tree, null, 2)
@@ -385,6 +398,33 @@ function populateErrorPanelRaw(tabId, badgeId, text) {
     badge.textContent = '1';
     badge.classList.remove('hidden');
   }
+}
+
+function renderAstTree(ast) {
+  if (!ast) {
+    return '<div class="placeholder"><span>Sin arbol sintactico</span></div>';
+  }
+  return `<div class="ast-tree">${renderAstNode(ast, 'AST')}</div>`;
+}
+
+function renderAstNode(node, label) {
+  if (node === null || node === undefined) {
+    return `<details open><summary>${escapeHtml(label)}</summary><div class="ast-leaf">null</div></details>`;
+  }
+
+  if (Array.isArray(node)) {
+    const children = node.map((child, index) => renderAstNode(child, `[${index}]`)).join('');
+    return `<details open><summary>${escapeHtml(label)} [${node.length}]</summary>${children}</details>`;
+  }
+
+  if (typeof node !== 'object') {
+    return `<details open><summary>${escapeHtml(label)}</summary><div class="ast-leaf">${escapeHtml(String(node))}</div></details>`;
+  }
+
+  const nodeType = node.type ? node.type : label;
+  const entries = Object.entries(node).filter(([key]) => key !== 'type');
+  const children = entries.map(([key, value]) => renderAstNode(value, key)).join('');
+  return `<details open><summary>${escapeHtml(nodeType)}</summary>${children}</details>`;
 }
 
 function buildTokenTable(tokens) {

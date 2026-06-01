@@ -17,8 +17,10 @@ PALABRAS_RESERVADAS = {
     "while",
     "switch",
     "case",
+    "default",
     "int",
     "float",
+    "bool",
     "main",
     "cin",
     "cout",
@@ -41,7 +43,7 @@ REGLAS_TOKENS = [
     ("RELACIONAL",             re.compile(r"<=|>=|!=|==|<|>")),
     ("ARITMETICO",             re.compile(r"\+|-|\*|/|%|\^")),
     ("ASIGNACION",             re.compile(r"=")),
-    ("SIMBOLO",                re.compile(r"[(){};,\"']")),
+    ("SIMBOLO",                re.compile(r"[(){};,:\"']")),
     ("IDENTIFICADOR",          re.compile(r"[A-Za-z][A-Za-z0-9]*")),
 ]
 
