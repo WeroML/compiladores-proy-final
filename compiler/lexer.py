@@ -11,6 +11,7 @@ from pathlib import Path
 # Conjunto de palabras reservadas del lenguaje
 PALABRAS_RESERVADAS = {
     "if",
+    "then",
     "else",
     "end",
     "do",
@@ -91,8 +92,8 @@ def reconocer_operador_compuesto(codigo_fuente, indice, linea, columna):
         "-": {"-": "DECREMENTO"},
         "=": {"=": "RELACIONAL"},
         "!": {"=": "RELACIONAL"},
-        "<": {"=": "RELACIONAL"},
-        ">": {"=": "RELACIONAL"},
+        "<": {"=": "RELACIONAL", "<": "SALIDA"},
+        ">": {"=": "RELACIONAL", ">": "ENTRADA"},
         "&": {"&": "LOGICO"},
         "|": {"|": "LOGICO"},
     }

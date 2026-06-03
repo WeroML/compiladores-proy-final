@@ -1,10 +1,27 @@
-# Analizador sintactico 
-# Lee el JSON del analizador lexico o el codigo fuente, construye un AST y reporta errores.
+# Analizador sintactico — Recursive Descent Parser
+# Gramática base implementada:
+#   programa → main { lista_declaracion }
+#   lista_declaracion → (declaracion)*
+#   declaracion → declaracion_variable | sentencia
+#   declaracion_variable → tipo identificador (, identificador)* ;
+#   tipo → int | float | bool
+#   sentencia → seleccion | iteracion | repeticion | sent_in | sent_out | asignacion
+#   seleccion → if expresion then lista_sentencias [else lista_sentencias] end
+#   iteracion → while expresion lista_sentencias end
+#   repeticion → do lista_sentencias while expresion
+#   sent_in → cin >> id ;
+#   sent_out → cout << expresion ;
+#   asignacion → id = sent_expresion | id ++ ; | id -- ;
+#   sent_expresion → expresion ; | ;
+#   expresion → expresion_simple [rel_op expresion_simple]
+#   expresion_simple → termino (suma_op termino)*
+#   termino → factor (mult_op factor)*
+#   factor → componente (pot_op componente)*
+#   componente → ( expresion ) | numero | id | op_logico componente
 
 import json
 import sys
 from pathlib import Path
-
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -13,7 +30,6 @@ try:
     import lexer as lexer_module
 except Exception:
     lexer_module = None
-
 
 PALABRAS_TIPO = {"int", "float", "bool"}
 
@@ -28,9 +44,41 @@ class Token:
 
 class Parser:
     def __init__(self, tokens):
-        self.tokens = tokens
+        self.tokens = self.fusionar_tokens(tokens)
         self.actual = 0
         self.errores = []
+
+    # ──── Pre-procesamiento ────
+
+    def fusionar_tokens(self, tokens):
+        """Fusiona operadores compuestos que pudieron quedar separados
+        por saltos de línea en el código fuente."""
+        pares = {
+            ("+", "+"): ("INCREMENTO", "++"),
+            ("-", "-"): ("DECREMENTO", "--"),
+            ("=", "="): ("RELACIONAL", "=="),
+            ("!", "="): ("RELACIONAL", "!="),
+            ("<", "="): ("RELACIONAL", "<="),
+            (">", "="): ("RELACIONAL", ">="),
+            (">", ">"): ("ENTRADA", ">>"),
+            ("<", "<"): ("SALIDA", "<<"),
+        }
+        procesados = []
+        i = 0
+        while i < len(tokens):
+            tok = tokens[i]
+            if i + 1 < len(tokens):
+                sig = tokens[i + 1]
+                par = pares.get((tok.lexeme, sig.lexeme))
+                if par:
+                    procesados.append(Token(par[0], par[1], tok.line, tok.column))
+                    i += 2
+                    continue
+            procesados.append(tok)
+            i += 1
+        return procesados
+
+    # ──── Utilidades de navegación ────
 
     def es_fin(self):
         return self.tokens[self.actual].type == "EOF"
@@ -61,32 +109,73 @@ class Parser:
         return None
 
     def registrar_error(self, tok, mensaje, esperado=""):
-        self.errores.append(
-            {
-                "message": mensaje,
-                "line": tok.line,
-                "column": tok.column,
-                "expected": esperado,
-                "found": tok.lexeme,
-                "type": "SINTACTICO",
-            }
-        )
+        self.errores.append({
+            "message": mensaje,
+            "line": tok.line,
+            "column": tok.column,
+            "expected": esperado,
+            "found": tok.lexeme,
+            "type": "SINTACTICO",
+        })
+
+    # ──── Recuperación de errores (Panic Mode) ────
 
     def sincronizar(self):
+        """Avanza hasta encontrar un punto de anclaje seguro para reanudar."""
         while not self.es_fin():
             tok = self.token_actual()
-            if tok.type == "SIMBOLO" and tok.lexeme in {";", "}"}:
+            # Delimitadores estructurales
+            if tok.type == "SIMBOLO" and tok.lexeme in {";", "}", "{"}:
                 if tok.lexeme == ";":
                     self.avanzar()
                 return
-            if tok.type == "PALABRA_RESERVADA" and tok.lexeme in {"case", "default"}:
+            # Palabras clave que inician o cierran bloques
+            if tok.type == "PALABRA_RESERVADA" and tok.lexeme in {
+                "int", "float", "bool",
+                "if", "while", "do", "switch",
+                "end", "else", "then",
+                "case", "default",
+                "cin", "cout",
+            }:
+                return
+            # Identificadores (posible inicio de asignación)
+            if tok.type == "IDENTIFICADOR":
                 return
             self.avanzar()
+
+    # ──── Helpers ────
+
+    def es_tipo_actual(self):
+        if self.es_fin():
+            return False
+        return self.token_actual().lexeme in PALABRAS_TIPO
+
+    def es_inicio_sentencia(self):
+        """Determina si el token actual puede iniciar una sentencia válida."""
+        if self.es_fin():
+            return False
+        tok = self.token_actual()
+        if tok.type == "IDENTIFICADOR":
+            return True
+        if tok.type == "PALABRA_RESERVADA" and tok.lexeme in {
+            "if", "while", "do", "cin", "cout", "switch",
+        }:
+            return True
+        # Extensión: bloques con llaves
+        if tok.type == "SIMBOLO" and tok.lexeme == "{":
+            return True
+        return False
+
+    # ──── PUNTO DE ENTRADA ────
 
     def parse(self):
         return self.programa()
 
-    # programa -> main { lista_declaracion }
+    # ════════════════════════════════════════════
+    # ESTRUCTURA DEL PROGRAMA
+    # ════════════════════════════════════════════
+
+    # programa → main { lista_declaracion }
     def programa(self):
         if not self.coincide("PALABRA_RESERVADA", "main"):
             self.registrar_error(self.token_actual(), "Se esperaba 'main' al inicio", "main")
@@ -98,137 +187,461 @@ class Parser:
         else:
             self.avanzar()
 
-        declaraciones = self.lista_declaracion()
+        cuerpo = self.lista_declaracion()
 
         if not self.coincide("SIMBOLO", "}"):
             self.registrar_error(self.token_actual(), "Se esperaba '}' al final del programa", "}")
         else:
             self.avanzar()
 
-        return {"type": "Programa", "declaraciones": declaraciones}
+        return {"type": "programa", "body": cuerpo}
 
-    # lista_declaracion -> declaracion*
+    # lista_declaracion → (declaracion_variable | sentencia)*
     def lista_declaracion(self):
         declaraciones = []
         while not self.es_fin() and not self.coincide("SIMBOLO", "}"):
-            declaracion = self.declaracion()
-            if declaracion is not None:
-                declaraciones.append(declaracion)
+            pos_antes = self.actual
+            if self.es_tipo_actual():
+                decl = self.declaracion_variable()
+                if decl is not None:
+                    if isinstance(decl, list):
+                        declaraciones.extend(decl)
+                    else:
+                        declaraciones.append(decl)
+            elif self.es_inicio_sentencia():
+                stmt = self.sentencia()
+                if stmt is not None:
+                    declaraciones.append(stmt)
             else:
+                tok = self.token_actual()
+                self.registrar_error(
+                    tok, f"Token inesperado: '{tok.lexeme}'", "declaracion o sentencia")
                 self.sincronizar()
+            # Guardia de progreso
+            if self.actual == pos_antes:
+                self.avanzar()
         return declaraciones
 
-    # declaracion -> declaracion_variable | sentencia
-    def declaracion(self):
-        if self.es_tipo_actual():
-            return self.declaracion_variable()
-        return self.sentencia()
-
-    # declaracion_variable -> tipo identificador ;
+    # declaracion_variable → tipo identificador (, identificador)* ;
     def declaracion_variable(self):
         tipo = self.tipo()
         if tipo is None:
             return None
 
-        ident = self.consumir("IDENTIFICADOR", mensaje="Se esperaba identificador", esperado="IDENTIFICADOR")
-        if ident is None:
-            self.sincronizar()
-            return None
+        nombres = []
+        while True:
+            ident = self.consumir(
+                "IDENTIFICADOR",
+                mensaje="Se esperaba identificador",
+                esperado="IDENTIFICADOR")
+            if ident is None:
+                self.sincronizar()
+                return None
+            nombres.append(ident.lexeme)
+            if self.coincide("SIMBOLO", ","):
+                self.avanzar()
+            else:
+                break
 
         if not self.coincide("SIMBOLO", ";"):
-            self.registrar_error(self.token_actual(), "Se esperaba ';' al final de la declaracion", ";")
+            self.registrar_error(
+                self.token_actual(),
+                "Se esperaba ';' al final de la declaracion", ";")
             self.sincronizar()
         else:
             self.avanzar()
 
-        return {"type": "DeclaracionVariable", "varType": tipo, "name": ident.lexeme}
+        return [
+            {"type": "declaracion",
+             "varType": tipo,
+             "name": {"type": "Identificador", "name": n}}
+            for n in nombres
+        ]
 
-    # tipo -> int | float | bool
+    # tipo → int | float | bool
     def tipo(self):
         if self.es_tipo_actual():
             return self.avanzar().lexeme
-        self.registrar_error(self.token_actual(), "Se esperaba un tipo", "int | float | bool")
+        self.registrar_error(
+            self.token_actual(), "Se esperaba un tipo", "int | float | bool")
         return None
 
-    def es_tipo_actual(self):
-        if self.es_fin():
-            return False
-        tok = self.token_actual()
-        return tok.lexeme in PALABRAS_TIPO
+    # ════════════════════════════════════════════
+    # SENTENCIAS
+    # ════════════════════════════════════════════
 
-    # sentencia -> bloque | if | while | do-while | switch | expresion ;
+    # lista_sentencias → sentencia*  (para cuerpos de if / while / do)
+    def lista_sentencias(self, stop_at_while=False):
+        """Parsea sentencias hasta que el token actual ya no pueda iniciar una.
+        stop_at_while=True detiene al encontrar 'while' (usado dentro de 'do')."""
+        sentencias = []
+        while self.es_inicio_sentencia():
+            if stop_at_while and self.coincide("PALABRA_RESERVADA", "while"):
+                break
+            pos_antes = self.actual
+            stmt = self.sentencia()
+            if stmt is not None:
+                sentencias.append(stmt)
+            if self.actual == pos_antes:
+                self.avanzar()
+        return sentencias
+
+    # sentencia → seleccion | iteracion | repeticion | sent_in | sent_out | asignacion
     def sentencia(self):
-        if self.coincide("SIMBOLO", "{"):
-            return self.bloque()
         if self.coincide("PALABRA_RESERVADA", "if"):
-            return self.sentencia_if()
+            return self.seleccion()
         if self.coincide("PALABRA_RESERVADA", "while"):
-            return self.sentencia_while()
+            return self.iteracion()
         if self.coincide("PALABRA_RESERVADA", "do"):
-            return self.sentencia_do_while()
+            return self.repeticion()
+        if self.coincide("PALABRA_RESERVADA", "cin"):
+            return self.sent_in()
+        if self.coincide("PALABRA_RESERVADA", "cout"):
+            return self.sent_out()
+        # Extensión: switch
         if self.coincide("PALABRA_RESERVADA", "switch"):
             return self.sentencia_switch()
-        return self.sentencia_expresion()
+        # Extensión: bloque { }
+        if self.coincide("SIMBOLO", "{"):
+            return self.bloque()
+        # Asignación / Incremento: debe empezar con identificador
+        if self.coincide("IDENTIFICADOR"):
+            return self.asignacion()
+        # Error: token no reconocido como inicio de sentencia
+        tok = self.token_actual()
+        desc = f"Sentencia no reconocida: '{tok.lexeme}'"
+        self.registrar_error(tok, desc, "sentencia valida")
+        self.sincronizar()
+        return {"type": "Error", "description": desc}
 
-    # expresion ;
-    def sentencia_expresion(self):
-        expr = self.expresion()
-        if not self.coincide("SIMBOLO", ";"):
-            self.registrar_error(self.token_actual(), "Se esperaba ';' despues de la expresion", ";")
-            self.sincronizar()
-        else:
-            self.avanzar()
-        return expr
+    # ──── seleccion → if expresion then lista_sentencias [else lista_sentencias] end ────
 
-    # bloque -> { lista_declaracion }
-    def bloque(self):
-        self.avanzar()  # '{'
-        declaraciones = self.lista_declaracion()
-        if not self.coincide("SIMBOLO", "}"):
-            self.registrar_error(self.token_actual(), "Se esperaba '}' para cerrar bloque", "}")
-            self.sincronizar()
-        else:
-            self.avanzar()
-        return {"type": "Bloque", "body": declaraciones}
-
-    # if -> if ( expresion ) sentencia ( else sentencia )?
-    def sentencia_if(self):
+    def seleccion(self):
         self.avanzar()  # if
-        self.consumir("SIMBOLO", "(", "Se esperaba '(' despues de if", "(")
         condicion = self.expresion()
-        self.consumir("SIMBOLO", ")", "Se esperaba ')' despues de la condicion", ")")
-        consecuencia = self.sentencia()
+
+        if not self.coincide("PALABRA_RESERVADA", "then"):
+            self.registrar_error(
+                self.token_actual(),
+                "Se esperaba 'then' despues de la condicion del if", "then")
+        else:
+            self.avanzar()
+
+        consecuencia = self.lista_sentencias()
         alternativa = None
+
         if self.coincide("PALABRA_RESERVADA", "else"):
             self.avanzar()
-            alternativa = self.sentencia()
-        return {"type": "SentenciaIf", "test": condicion, "consequent": consecuencia, "alternate": alternativa}
+            alternativa = self.lista_sentencias()
 
-    # while -> while ( expresion ) sentencia
-    def sentencia_while(self):
+        if not self.coincide("PALABRA_RESERVADA", "end"):
+            self.registrar_error(
+                self.token_actual(),
+                "Se esperaba 'end' para cerrar el if", "end")
+        else:
+            self.avanzar()
+            # Consumir ';' opcional despues de 'end'
+            if self.coincide("SIMBOLO", ";"):
+                self.avanzar()
+
+        return {
+            "type": "if",
+            "test": condicion,
+            "consequent": consecuencia,
+            "alternate": alternativa,
+        }
+
+    # ──── iteracion → while expresion lista_sentencias end ────
+
+    def iteracion(self):
         self.avanzar()  # while
-        self.consumir("SIMBOLO", "(", "Se esperaba '(' despues de while", "(")
         condicion = self.expresion()
-        self.consumir("SIMBOLO", ")", "Se esperaba ')' despues de la condicion", ")")
-        cuerpo = self.sentencia()
-        return {"type": "SentenciaWhile", "test": condicion, "body": cuerpo}
+        cuerpo = self.lista_sentencias()
 
-    # do-while -> do sentencia while ( expresion ) ;
-    def sentencia_do_while(self):
+        if not self.coincide("PALABRA_RESERVADA", "end"):
+            self.registrar_error(
+                self.token_actual(),
+                "Se esperaba 'end' para cerrar el while", "end")
+        else:
+            self.avanzar()
+            # Consumir ';' opcional despues de 'end'
+            if self.coincide("SIMBOLO", ";"):
+                self.avanzar()
+
+        return {"type": "while", "test": condicion, "body": cuerpo}
+
+    # ──── repeticion → do lista_sentencias while expresion ────
+
+    def repeticion(self):
         self.avanzar()  # do
-        cuerpo = self.sentencia()
-        self.consumir("PALABRA_RESERVADA", "while", "Se esperaba 'while' despues de do", "while")
-        self.consumir("SIMBOLO", "(", "Se esperaba '(' despues de while", "(")
+        cuerpo = self.lista_sentencias(stop_at_while=True)
+
+        if not self.coincide("PALABRA_RESERVADA", "while"):
+            self.registrar_error(
+                self.token_actual(),
+                "Se esperaba 'while' despues del bloque do", "while")
+        else:
+            self.avanzar()
+
         condicion = self.expresion()
-        self.consumir("SIMBOLO", ")", "Se esperaba ')' despues de la condicion", ")")
+
+        # Consumir ';' opcional al final de do-while
+        if self.coincide("SIMBOLO", ";"):
+            self.avanzar()
+
+        return {"type": "do-while", "test": condicion, "body": cuerpo}
+
+    # ──── sent_in → cin >> id ; ────
+
+    def sent_in(self):
+        self.avanzar()  # cin
+
+        # >> (tolerante si falta)
+        if self.coincide("ENTRADA"):
+            self.avanzar()
+        else:
+            self.registrar_error(
+                self.token_actual(), "Se esperaba '>>' despues de cin", ">>")
+
+        ident = self.consumir(
+            "IDENTIFICADOR",
+            mensaje="Se esperaba identificador despues de cin",
+            esperado="IDENTIFICADOR")
+        if ident is None:
+            self.sincronizar()
+            return {
+                "type": "cin",
+                "identifier": {
+                    "type": "Error",
+                    "description": "Identificador faltante despues de cin",
+                },
+            }
+
         if not self.coincide("SIMBOLO", ";"):
-            self.registrar_error(self.token_actual(), "Se esperaba ';' despues de do-while", ";")
+            self.registrar_error(
+                self.token_actual(), "Se esperaba ';' despues de cin", ";")
             self.sincronizar()
         else:
             self.avanzar()
-        return {"type": "SentenciaDoWhile", "test": condicion, "body": cuerpo}
 
-    # switch -> switch ( expresion ) { lista_casos }
+        return {
+            "type": "cin",
+            "identifier": {"type": "Identificador", "name": ident.lexeme},
+        }
+
+    # ──── sent_out → cout << expresion ; ────
+
+    def sent_out(self):
+        self.avanzar()  # cout
+
+        # << (tolerante si falta)
+        if self.coincide("SALIDA"):
+            self.avanzar()
+        else:
+            self.registrar_error(
+                self.token_actual(), "Se esperaba '<<' despues de cout", "<<")
+
+        expr = self.expresion()
+
+        if not self.coincide("SIMBOLO", ";"):
+            self.registrar_error(
+                self.token_actual(), "Se esperaba ';' despues de cout", ";")
+            self.sincronizar()
+        else:
+            self.avanzar()
+
+        return {"type": "cout", "expression": expr}
+
+    # ──── asignacion → id = sent_expresion | id ++ ; | id -- ; ────
+    # sent_expresion → expresion ; | ;
+
+    def asignacion(self):
+        ident = self.avanzar()  # id
+
+        # Manejo de id ++ ; e id -- ;
+        if self.coincide("INCREMENTO"):
+            op = self.avanzar().lexeme
+            if self.coincide("SIMBOLO", ";"):
+                self.avanzar()
+            else:
+                self.registrar_error(self.token_actual(), "Se esperaba ';' despues de ++", ";")
+                self.sincronizar()
+            return {
+                "type": op,
+                "argument": {"type": "Identificador", "name": ident.lexeme},
+            }
+        
+        if self.coincide("DECREMENTO"):
+            op = self.avanzar().lexeme
+            if self.coincide("SIMBOLO", ";"):
+                self.avanzar()
+            else:
+                self.registrar_error(self.token_actual(), "Se esperaba ';' despues de --", ";")
+                self.sincronizar()
+            return {
+                "type": op,
+                "argument": {"type": "Identificador", "name": ident.lexeme},
+            }
+
+        # Asignación id = ...
+        if not self.coincide("ASIGNACION"):
+            tok = self.token_actual()
+            desc = f"Se esperaba '=', '++' o '--' despues de '{ident.lexeme}'"
+            self.registrar_error(tok, desc, "=")
+            self.sincronizar()
+            return {"type": "Error", "description": desc}
+
+        self.avanzar()  # =
+
+        # sent_expresion → ;   (asignación vacía)
+        if self.coincide("SIMBOLO", ";"):
+            self.avanzar()
+            return {
+                "type": "=",
+                "left": {"type": "Identificador", "name": ident.lexeme},
+                "right": None,
+            }
+
+        # sent_expresion → expresion ;
+        expr = self.expresion()
+
+        if not self.coincide("SIMBOLO", ";"):
+            self.registrar_error(
+                self.token_actual(),
+                "Se esperaba ';' despues de la expresion", ";")
+            self.sincronizar()
+        else:
+            self.avanzar()
+
+        return {
+            "type": "=",
+            "left": {"type": "Identificador", "name": ident.lexeme},
+            "right": expr,
+        }
+
+    # ════════════════════════════════════════════
+    # EXPRESIONES
+    # ════════════════════════════════════════════
+
+    # expresion → expresion_simple [rel_op expresion_simple]
+    # rel_op → < | <= | > | >= | == | !=
+    def expresion(self):
+        izq = self.expresion_simple()
+        if self.coincide("RELACIONAL"):
+            op = self.avanzar().lexeme
+            der = self.expresion_simple()
+            return {
+                "type": op,
+                "left": izq,
+                "right": der,
+            }
+        return izq
+
+    # expresion_simple → termino (suma_op termino)*
+    # suma_op → + | -
+    def expresion_simple(self):
+        izq = self.termino()
+        while not self.es_fin():
+            tok = self.token_actual()
+            if tok.type == "ARITMETICO" and tok.lexeme in {"+", "-"}:
+                op = self.avanzar().lexeme
+                der = self.termino()
+                izq = {
+                    "type": op,
+                    "left": izq,
+                    "right": der,
+                }
+            else:
+                break
+        return izq
+
+    # termino → factor (mult_op factor)*
+    # mult_op → * | / | %
+    def termino(self):
+        izq = self.factor()
+        while (self.coincide("ARITMETICO")
+               and self.token_actual().lexeme in {"*", "/", "%"}):
+            op = self.avanzar().lexeme
+            der = self.factor()
+            izq = {
+                "type": op,
+                "left": izq,
+                "right": der,
+            }
+        return izq
+
+    # factor → componente (pot_op componente)*
+    # pot_op → ^
+    def factor(self):
+        izq = self.componente()
+        while (self.coincide("ARITMETICO")
+               and self.token_actual().lexeme == "^"):
+            op = self.avanzar().lexeme
+            der = self.componente()
+            izq = {
+                "type": op,
+                "left": izq,
+                "right": der,
+            }
+        return izq
+
+    # componente → ( expresion ) | numero | id | op_logico componente
+    # op_logico → && | || | !
+    def componente(self):
+        tok = self.token_actual()
+
+        # op_logico componente  (prefijo lógico)
+        if self.coincide("LOGICO"):
+            op = self.avanzar().lexeme
+            arg = self.componente()
+            return {
+                "type": op,
+                "argument": arg,
+            }
+
+        # ( expresion )
+        if self.coincide("SIMBOLO", "("):
+            self.avanzar()
+            expr = self.expresion()
+            self.consumir(
+                "SIMBOLO", ")",
+                "Se esperaba ')' despues de la expresion", ")")
+            return expr
+
+        # numero
+        if self.coincide("ENTERO") or self.coincide("REAL"):
+            return {"type": "Literal", "value": self.avanzar().lexeme}
+
+        # id
+        if self.coincide("IDENTIFICADOR"):
+            return {"type": "Identificador", "name": self.avanzar().lexeme}
+
+        # Error: expresion no reconocida
+        desc = f"Se esperaba expresion, se encontro '{tok.lexeme}'"
+        self.registrar_error(
+            tok, "Se esperaba una expresion",
+            "IDENTIFICADOR | LITERAL | ( )")
+        self.sincronizar()
+        return {"type": "Error", "description": desc}
+
+    # ════════════════════════════════════════════
+    # EXTENSIONES (fuera de gramática base)
+    # ════════════════════════════════════════════
+
+    # bloque → { lista_declaracion }
+    def bloque(self):
+        self.avanzar()  # {
+        declaraciones = self.lista_declaracion()
+        if not self.coincide("SIMBOLO", "}"):
+            self.registrar_error(
+                self.token_actual(),
+                "Se esperaba '}' para cerrar bloque", "}")
+            self.sincronizar()
+        else:
+            self.avanzar()
+        return {"type": "bloque", "body": declaraciones}
+
+    # switch → switch ( expresion ) { lista_casos }
     def sentencia_switch(self):
         self.avanzar()  # switch
         self.consumir("SIMBOLO", "(", "Se esperaba '(' despues de switch", "(")
@@ -237,9 +650,12 @@ class Parser:
         self.consumir("SIMBOLO", "{", "Se esperaba '{' despues de switch", "{")
         casos = self.lista_casos()
         self.consumir("SIMBOLO", "}", "Se esperaba '}' al cerrar switch", "}")
-        return {"type": "SentenciaSwitch", "discriminant": expresion_switch, "cases": casos}
+        return {
+            "type": "switch",
+            "discriminant": expresion_switch,
+            "cases": casos,
+        }
 
-    # lista_casos -> ( case literal : lista_sentencias )*
     def lista_casos(self):
         casos = []
         while not self.es_fin() and not self.coincide("SIMBOLO", "}"):
@@ -249,7 +665,9 @@ class Parser:
             if self.coincide("PALABRA_RESERVADA", "default"):
                 casos.append(self.caso_default())
                 continue
-            self.registrar_error(self.token_actual(), "Se esperaba 'case' o 'default'", "case | default")
+            self.registrar_error(
+                self.token_actual(),
+                "Se esperaba 'case' o 'default'", "case | default")
             self.sincronizar()
             if self.coincide("SIMBOLO", "}"):
                 break
@@ -257,16 +675,16 @@ class Parser:
 
     def caso_switch(self):
         self.avanzar()  # case
-        valor = self.literal()
+        valor = self.componente()
         self.consumir("SIMBOLO", ":", "Se esperaba ':' despues del case", ":")
         cuerpo = self.sentencias_hasta({"case", "default", "}"})
-        return {"type": "CasoSwitch", "test": valor, "consequent": cuerpo}
+        return {"type": "case", "test": valor, "consequent": cuerpo}
 
     def caso_default(self):
         self.avanzar()  # default
         self.consumir("SIMBOLO", ":", "Se esperaba ':' despues de default", ":")
         cuerpo = self.sentencias_hasta({"case", "default", "}"})
-        return {"type": "CasoSwitch", "test": None, "consequent": cuerpo}
+        return {"type": "default", "test": None, "consequent": cuerpo}
 
     def sentencias_hasta(self, delimitadores):
         sentencias = []
@@ -274,131 +692,20 @@ class Parser:
             tok = self.token_actual()
             if tok.lexeme in delimitadores:
                 break
+            pos_antes = self.actual
             stmt = self.sentencia()
             if stmt is not None:
                 sentencias.append(stmt)
             else:
                 self.sincronizar()
+            if self.actual == pos_antes:
+                self.avanzar()
         return sentencias
 
-    # expresion -> asignacion
-    def expresion(self):
-        return self.asignacion()
 
-    # asignacion -> logico_or ( = asignacion )?
-    def asignacion(self):
-        expr = self.logico_or()
-        if self.coincide("ASIGNACION"):
-            operador = self.avanzar().lexeme
-            derecho = self.asignacion()
-            return {"type": operador, "left": expr, "right": derecho}
-        return expr
-
-    # logico_or -> logico_and ( || logico_and )*
-    def logico_or(self):
-        expr = self.logico_and()
-        while self.coincide("LOGICO") and self.token_actual().lexeme == "||":
-            operador = self.avanzar().lexeme
-            derecho = self.logico_and()
-            expr = {"type": operador, "left": expr, "right": derecho}
-        return expr
-
-    # logico_and -> igualdad ( && igualdad )*
-    def logico_and(self):
-        expr = self.igualdad()
-        while self.coincide("LOGICO") and self.token_actual().lexeme == "&&":
-            operador = self.avanzar().lexeme
-            derecho = self.igualdad()
-            expr = {"type": operador, "left": expr, "right": derecho}
-        return expr
-
-    # igualdad -> relacional ( (==|!=) relacional )*
-    def igualdad(self):
-        expr = self.relacional()
-        while self.coincide("RELACIONAL") and self.token_actual().lexeme in {"==", "!="}:
-            operador = self.avanzar().lexeme
-            derecho = self.relacional()
-            expr = {"type": operador, "left": expr, "right": derecho}
-        return expr
-
-    # relacional -> aditiva ( (<|>|<=|>=) aditiva )*
-    def relacional(self):
-        expr = self.aditiva()
-        while self.coincide("RELACIONAL") and self.token_actual().lexeme in {"<", ">", "<=", ">="}:
-            operador = self.avanzar().lexeme
-            derecho = self.aditiva()
-            expr = {"type": operador, "left": expr, "right": derecho}
-        return expr
-
-    # aditiva -> multiplicativa ( (+|-) multiplicativa )*
-    def aditiva(self):
-        expr = self.multiplicativa()
-        while self.coincide("ARITMETICO") and self.token_actual().lexeme in {"+", "-"}:
-            operador = self.avanzar().lexeme
-            derecho = self.multiplicativa()
-            expr = {"type": operador, "left": expr, "right": derecho}
-        return expr
-
-    # multiplicativa -> unaria ( (*|/|%|^) unaria )*
-    def multiplicativa(self):
-        expr = self.unaria()
-        while self.coincide("ARITMETICO") and self.token_actual().lexeme in {"*", "/", "%", "^"}:
-            operador = self.avanzar().lexeme
-            derecho = self.unaria()
-            expr = {"type": operador, "left": expr, "right": derecho}
-        return expr
-
-    # unaria -> (!|+|-|++|--) unaria | postfijo
-    def unaria(self):
-        if self.coincide("LOGICO") and self.token_actual().lexeme == "!":
-            operador = self.avanzar().lexeme
-            argumento = self.unaria()
-            return {"type": "ExpresionUnaria", "operator": operador, "argument": argumento, "prefix": True}
-        if self.coincide("ARITMETICO") and self.token_actual().lexeme in {"+", "-"}:
-            operador = self.avanzar().lexeme
-            argumento = self.unaria()
-            return {"type": "ExpresionUnaria", "operator": operador, "argument": argumento, "prefix": True}
-        if self.coincide("INCREMENTO") or self.coincide("DECREMENTO"):
-            operador = self.avanzar().lexeme
-            argumento = self.unaria()
-            return {"type": "ExpresionActualizacion", "operator": operador, "argument": argumento, "prefix": True}
-        return self.postfijo()
-
-    # postfijo -> primario ( ++ | -- )*
-    def postfijo(self):
-        expr = self.primario()
-        while self.coincide("INCREMENTO") or self.coincide("DECREMENTO"):
-            operador = self.avanzar().lexeme
-            expr = {"type": "ExpresionActualizacion", "operator": operador, "argument": expr, "prefix": False}
-        return expr
-
-    # primario -> IDENTIFICADOR | literal | ( expresion )
-    def primario(self):
-        if self.coincide("IDENTIFICADOR"):
-            tok = self.avanzar()
-            return {"type": "Identificador", "name": tok.lexeme}
-        if self.coincide("ENTERO") or self.coincide("REAL"):
-            tok = self.avanzar()
-            return {"type": "Literal", "value": tok.lexeme, "valueType": tok.type}
-        if self.coincide("SIMBOLO", "("):
-            self.avanzar()
-            expr = self.expresion()
-            self.consumir("SIMBOLO", ")", "Se esperaba ')' despues de la expresion", ")")
-            return expr
-        self.registrar_error(self.token_actual(), "Se esperaba una expresion", "IDENTIFICADOR | LITERAL | ( )")
-        self.sincronizar()
-        return {"type": "Error"}
-
-    def literal(self):
-        if self.coincide("ENTERO") or self.coincide("REAL"):
-            tok = self.avanzar()
-            return {"type": "Literal", "value": tok.lexeme, "valueType": tok.type}
-        if self.coincide("IDENTIFICADOR"):
-            tok = self.avanzar()
-            return {"type": "Identificador", "name": tok.lexeme}
-        self.registrar_error(self.token_actual(), "Se esperaba literal despues de case", "ENTERO | REAL | IDENTIFICADOR")
-        return {"type": "Error"}
-
+# ════════════════════════════════════════════
+# ENTRADA / SALIDA
+# ════════════════════════════════════════════
 
 def leer_entrada():
     if len(sys.argv) > 1:
@@ -433,8 +740,14 @@ def main():
     try:
         entrada = leer_entrada()
         tokens_raw = cargar_tokens(entrada)
-        tokens = [Token(t.get("type"), t.get("lexeme"), t.get("line"), t.get("column")) for t in tokens_raw]
-        tokens.append(Token("EOF", "", tokens[-1].line if tokens else 1, tokens[-1].column if tokens else 1))
+        tokens = [
+            Token(t.get("type"), t.get("lexeme"), t.get("line"), t.get("column"))
+            for t in tokens_raw
+        ]
+        tokens.append(Token(
+            "EOF", "",
+            tokens[-1].line if tokens else 1,
+            tokens[-1].column if tokens else 1))
 
         parser = Parser(tokens)
         ast = parser.parse()

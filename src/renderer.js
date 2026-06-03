@@ -243,7 +243,7 @@ const PHASE_MAP = {
 };
 
 //función para ejecutar una fase del compilador, recibe el nombre de la fase como argumento (lexico, sintactico, semantico, intermedio, hashtable)
-async function runPhase(phase) {
+async function runPhase(phase, openWindow = false) {
   const code = editor.getValue();
   if (!code.trim()) {
     setStatus('Editor vacío', 'var(--yellow)');
@@ -261,7 +261,9 @@ async function runPhase(phase) {
       const data = JSON.parse(result.stdout);
       if (phase === 'sintactico' && data.ast) {
         lastAst = data.ast;
-        window.electronAPI.openAstWindow(lastAst);
+        if (openWindow) {
+          window.electronAPI.openAstWindow(lastAst);
+        }
       }
       populateRightPanel(map.rightTab, data, phase);
       if (map.errorTab && data.errors) {
@@ -515,7 +517,8 @@ function handleAction(action) {
     case 'close':    handleClose();  break;
     case 'exit':     window.close(); break;
     case 'phase-lexico':     runPhase('lexico');     break;
-    case 'phase-sintactico': runPhase('sintactico'); break;
+    case 'phase-sintactico': runPhase('sintactico', false); break;
+    case 'ast-grafico':      runPhase('sintactico', true);  break;
     case 'phase-semantico':  runPhase('semantico');  break;
     case 'phase-intermedio': runPhase('intermedio'); break;
     case 'phase-hashtable':  runPhase('hashtable');  break;
