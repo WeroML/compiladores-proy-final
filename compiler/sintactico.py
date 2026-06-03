@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-# Analizador sintactico — Fase de Analisis Sintactico
+# Analizador sintactico 
 # Lee el JSON del analizador lexico o el codigo fuente, construye un AST y reporta errores.
 
 import json
@@ -106,7 +105,7 @@ class Parser:
         else:
             self.avanzar()
 
-        return {"type": "Program", "declarations": declaraciones}
+        return {"type": "Programa", "declaraciones": declaraciones}
 
     # lista_declaracion -> declaracion*
     def lista_declaracion(self):
@@ -142,7 +141,7 @@ class Parser:
         else:
             self.avanzar()
 
-        return {"type": "VarDeclaration", "varType": tipo, "name": ident.lexeme}
+        return {"type": "DeclaracionVariable", "varType": tipo, "name": ident.lexeme}
 
     # tipo -> int | float | bool
     def tipo(self):
@@ -190,7 +189,7 @@ class Parser:
             self.sincronizar()
         else:
             self.avanzar()
-        return {"type": "BlockStatement", "body": declaraciones}
+        return {"type": "Bloque", "body": declaraciones}
 
     # if -> if ( expresion ) sentencia ( else sentencia )?
     def sentencia_if(self):
@@ -203,7 +202,7 @@ class Parser:
         if self.coincide("PALABRA_RESERVADA", "else"):
             self.avanzar()
             alternativa = self.sentencia()
-        return {"type": "IfStatement", "test": condicion, "consequent": consecuencia, "alternate": alternativa}
+        return {"type": "SentenciaIf", "test": condicion, "consequent": consecuencia, "alternate": alternativa}
 
     # while -> while ( expresion ) sentencia
     def sentencia_while(self):
@@ -212,7 +211,7 @@ class Parser:
         condicion = self.expresion()
         self.consumir("SIMBOLO", ")", "Se esperaba ')' despues de la condicion", ")")
         cuerpo = self.sentencia()
-        return {"type": "WhileStatement", "test": condicion, "body": cuerpo}
+        return {"type": "SentenciaWhile", "test": condicion, "body": cuerpo}
 
     # do-while -> do sentencia while ( expresion ) ;
     def sentencia_do_while(self):
@@ -227,7 +226,7 @@ class Parser:
             self.sincronizar()
         else:
             self.avanzar()
-        return {"type": "DoWhileStatement", "test": condicion, "body": cuerpo}
+        return {"type": "SentenciaDoWhile", "test": condicion, "body": cuerpo}
 
     # switch -> switch ( expresion ) { lista_casos }
     def sentencia_switch(self):
@@ -238,7 +237,7 @@ class Parser:
         self.consumir("SIMBOLO", "{", "Se esperaba '{' despues de switch", "{")
         casos = self.lista_casos()
         self.consumir("SIMBOLO", "}", "Se esperaba '}' al cerrar switch", "}")
-        return {"type": "SwitchStatement", "discriminant": expresion_switch, "cases": casos}
+        return {"type": "SentenciaSwitch", "discriminant": expresion_switch, "cases": casos}
 
     # lista_casos -> ( case literal : lista_sentencias )*
     def lista_casos(self):
@@ -261,13 +260,13 @@ class Parser:
         valor = self.literal()
         self.consumir("SIMBOLO", ":", "Se esperaba ':' despues del case", ":")
         cuerpo = self.sentencias_hasta({"case", "default", "}"})
-        return {"type": "SwitchCase", "test": valor, "consequent": cuerpo}
+        return {"type": "CasoSwitch", "test": valor, "consequent": cuerpo}
 
     def caso_default(self):
         self.avanzar()  # default
         self.consumir("SIMBOLO", ":", "Se esperaba ':' despues de default", ":")
         cuerpo = self.sentencias_hasta({"case", "default", "}"})
-        return {"type": "SwitchCase", "test": None, "consequent": cuerpo}
+        return {"type": "CasoSwitch", "test": None, "consequent": cuerpo}
 
     def sentencias_hasta(self, delimitadores):
         sentencias = []
@@ -354,15 +353,15 @@ class Parser:
         if self.coincide("LOGICO") and self.token_actual().lexeme == "!":
             operador = self.avanzar().lexeme
             argumento = self.unaria()
-            return {"type": "UnaryExpression", "operator": operador, "argument": argumento, "prefix": True}
+            return {"type": "ExpresionUnaria", "operator": operador, "argument": argumento, "prefix": True}
         if self.coincide("ARITMETICO") and self.token_actual().lexeme in {"+", "-"}:
             operador = self.avanzar().lexeme
             argumento = self.unaria()
-            return {"type": "UnaryExpression", "operator": operador, "argument": argumento, "prefix": True}
+            return {"type": "ExpresionUnaria", "operator": operador, "argument": argumento, "prefix": True}
         if self.coincide("INCREMENTO") or self.coincide("DECREMENTO"):
             operador = self.avanzar().lexeme
             argumento = self.unaria()
-            return {"type": "UpdateExpression", "operator": operador, "argument": argumento, "prefix": True}
+            return {"type": "ExpresionActualizacion", "operator": operador, "argument": argumento, "prefix": True}
         return self.postfijo()
 
     # postfijo -> primario ( ++ | -- )*
@@ -370,14 +369,14 @@ class Parser:
         expr = self.primario()
         while self.coincide("INCREMENTO") or self.coincide("DECREMENTO"):
             operador = self.avanzar().lexeme
-            expr = {"type": "UpdateExpression", "operator": operador, "argument": expr, "prefix": False}
+            expr = {"type": "ExpresionActualizacion", "operator": operador, "argument": expr, "prefix": False}
         return expr
 
     # primario -> IDENTIFICADOR | literal | ( expresion )
     def primario(self):
         if self.coincide("IDENTIFICADOR"):
             tok = self.avanzar()
-            return {"type": "Identifier", "name": tok.lexeme}
+            return {"type": "Identificador", "name": tok.lexeme}
         if self.coincide("ENTERO") or self.coincide("REAL"):
             tok = self.avanzar()
             return {"type": "Literal", "value": tok.lexeme, "valueType": tok.type}
@@ -396,7 +395,7 @@ class Parser:
             return {"type": "Literal", "value": tok.lexeme, "valueType": tok.type}
         if self.coincide("IDENTIFICADOR"):
             tok = self.avanzar()
-            return {"type": "Identifier", "name": tok.lexeme}
+            return {"type": "Identificador", "name": tok.lexeme}
         self.registrar_error(self.token_actual(), "Se esperaba literal despues de case", "ENTERO | REAL | IDENTIFICADOR")
         return {"type": "Error"}
 
