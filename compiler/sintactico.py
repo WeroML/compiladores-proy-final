@@ -7,17 +7,19 @@
 #   tipo → int | float | bool
 #   sentencia → seleccion | iteracion | repeticion | sent_in | sent_out | asignacion
 #   seleccion → if expresion then lista_sentencias [else lista_sentencias] end
-#   iteracion → while expresion lista_sentencias end
-#   repeticion → do lista_sentencias while expresion
-#   sent_in → cin >> id ;
-#   sent_out → cout << expresion ;
+#   iteracion → while expresion (lista_sentencias end | { lista_declaracion } [;])
+#   repeticion → do lista_sentencias (while | until) expresion
+#   sent_in → cin [>>] id ;
+#   sent_out → cout [<<] expresion ;
 #   asignacion → id = sent_expresion | id ++ ; | id -- ;
 #   sent_expresion → expresion ; | ;
-#   expresion → expresion_simple [rel_op expresion_simple]
+#   expresion → expresion_relacional (log_op expresion_relacional)*
+#   log_op → && | ||
+#   expresion_relacional → expresion_simple [rel_op expresion_simple]
 #   expresion_simple → termino (suma_op termino)*
 #   termino → factor (mult_op factor)*
 #   factor → componente (pot_op componente)*
-#   componente → ( expresion ) | numero | id | op_logico componente
+#   componente → ( expresion ) | numero | id | '!' componente
 
 import json
 import sys
@@ -136,6 +138,7 @@ class Parser:
                 "end", "else", "then",
                 "case", "default",
                 "cin", "cout",
+                "until",
             }:
                 return
             # Identificadores (posible inicio de asignación)
@@ -271,12 +274,14 @@ class Parser:
     # ════════════════════════════════════════════
 
     # lista_sentencias → sentencia*  (para cuerpos de if / while / do)
-    def lista_sentencias(self, stop_at_while=False):
+    def lista_sentencias(self, stop_at_until=False):
         """Parsea sentencias hasta que el token actual ya no pueda iniciar una.
-        stop_at_while=True detiene al encontrar 'while' (usado dentro de 'do')."""
+        stop_at_until=True detiene al encontrar 'until' (usado dentro de 'do').
+        Nota: 'until' no es inicio de sentencia, así que lista_sentencias se
+        detiene naturalmente. El flag es una precaución explícita."""
         sentencias = []
         while self.es_inicio_sentencia():
-            if stop_at_while and self.coincide("PALABRA_RESERVADA", "while"):
+            if stop_at_until and self.coincide("PALABRA_RESERVADA", "until"):
                 break
             pos_antes = self.actual
             stmt = self.sentencia()
@@ -351,11 +356,28 @@ class Parser:
             "alternate": alternativa,
         }
 
-    # ──── iteracion → while expresion lista_sentencias end ────
+    # ──── iteracion → while expresion (lista_sentencias end | { lista_declaracion } [;]) ────
 
     def iteracion(self):
         self.avanzar()  # while
         condicion = self.expresion()
+
+        # Variante con llaves: while(cond){ ... };
+        if self.coincide("SIMBOLO", "{"):
+            self.avanzar()  # {
+            cuerpo = self.lista_declaracion()
+            if not self.coincide("SIMBOLO", "}"):
+                self.registrar_error(
+                    self.token_actual(),
+                    "Se esperaba '}' para cerrar el while", "}")
+            else:
+                self.avanzar()
+            # Consumir ';' opcional despues de '}'
+            if self.coincide("SIMBOLO", ";"):
+                self.avanzar()
+            return {"type": "while", "test": condicion, "body": cuerpo}
+
+        # Variante clásica: while expr sentencias end
         cuerpo = self.lista_sentencias()
 
         if not self.coincide("PALABRA_RESERVADA", "end"):
@@ -370,38 +392,39 @@ class Parser:
 
         return {"type": "while", "test": condicion, "body": cuerpo}
 
-    # ──── repeticion → do lista_sentencias while expresion ────
+    # ──── repeticion → do lista_sentencias (while | until) expresion ────
 
     def repeticion(self):
         self.avanzar()  # do
-        cuerpo = self.lista_sentencias(stop_at_while=True)
+        cuerpo = self.lista_sentencias(stop_at_until=True)
 
-        if not self.coincide("PALABRA_RESERVADA", "while"):
+        # Aceptar tanto 'while' como 'until' para cerrar el do
+        if self.coincide("PALABRA_RESERVADA", "while") or self.coincide("PALABRA_RESERVADA", "until"):
+            terminador = self.avanzar().lexeme  # while | until
+        else:
+            terminador = "while"
             self.registrar_error(
                 self.token_actual(),
-                "Se esperaba 'while' despues del bloque do", "while")
-        else:
-            self.avanzar()
+                "Se esperaba 'while' o 'until' despues del bloque do",
+                "while | until")
 
         condicion = self.expresion()
 
-        # Consumir ';' opcional al final de do-while
+        # Consumir ';' opcional al final de do-while/do-until
         if self.coincide("SIMBOLO", ";"):
             self.avanzar()
 
-        return {"type": "do-while", "test": condicion, "body": cuerpo}
+        tipo_nodo = "do-until" if terminador == "until" else "do-while"
+        return {"type": tipo_nodo, "test": condicion, "body": cuerpo}
 
-    # ──── sent_in → cin >> id ; ────
+    # ──── sent_in → cin [>>] id ; ────
 
     def sent_in(self):
         self.avanzar()  # cin
 
-        # >> (tolerante si falta)
+        # >> (opcional — se acepta tanto 'cin >> x' como 'cin x')
         if self.coincide("ENTRADA"):
             self.avanzar()
-        else:
-            self.registrar_error(
-                self.token_actual(), "Se esperaba '>>' despues de cin", ">>")
 
         ident = self.consumir(
             "IDENTIFICADOR",
@@ -429,17 +452,14 @@ class Parser:
             "identifier": {"type": "Identificador", "name": ident.lexeme},
         }
 
-    # ──── sent_out → cout << expresion ; ────
+    # ──── sent_out → cout [<<] expresion ; ────
 
     def sent_out(self):
         self.avanzar()  # cout
 
-        # << (tolerante si falta)
+        # << (opcional — se acepta tanto 'cout << expr' como 'cout expr')
         if self.coincide("SALIDA"):
             self.avanzar()
-        else:
-            self.registrar_error(
-                self.token_actual(), "Se esperaba '<<' despues de cout", "<<")
 
         expr = self.expresion()
 
@@ -523,9 +543,23 @@ class Parser:
     # EXPRESIONES
     # ════════════════════════════════════════════
 
-    # expresion → expresion_simple [rel_op expresion_simple]
-    # rel_op → < | <= | > | >= | == | !=
+    # expresion → expresion_relacional (log_op expresion_relacional)*
+    # log_op → && | ||
     def expresion(self):
+        izq = self.expresion_relacional()
+        while not self.es_fin() and self.coincide("LOGICO") and self.token_actual().lexeme in {"&&", "||"}:
+            op = self.avanzar().lexeme
+            der = self.expresion_relacional()
+            izq = {
+                "type": op,
+                "left": izq,
+                "right": der,
+            }
+        return izq
+
+    # expresion_relacional → expresion_simple [rel_op expresion_simple]
+    # rel_op → < | <= | > | >= | == | !=
+    def expresion_relacional(self):
         izq = self.expresion_simple()
         if self.coincide("RELACIONAL"):
             op = self.avanzar().lexeme
@@ -585,13 +619,12 @@ class Parser:
             }
         return izq
 
-    # componente → ( expresion ) | numero | id | op_logico componente
-    # op_logico → && | || | !
+    # componente → ( expresion ) | numero | id | '!' componente
     def componente(self):
         tok = self.token_actual()
 
-        # op_logico componente  (prefijo lógico)
-        if self.coincide("LOGICO"):
+        # Negación lógica como prefijo (solo '!')
+        if self.coincide("LOGICO") and tok.lexeme == "!":
             op = self.avanzar().lexeme
             arg = self.componente()
             return {

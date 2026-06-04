@@ -25,6 +25,7 @@ PALABRAS_RESERVADAS = {
     "main",
     "cin",
     "cout",
+    "until",
 }
 
 # Lista ordenada de expresiones regulares: (nombre_del_tipo, expresión_regular)
