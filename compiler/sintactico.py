@@ -274,17 +274,27 @@ class Parser:
     # ════════════════════════════════════════════
 
     # lista_sentencias → sentencia*  (para cuerpos de if / while / do)
-    def lista_sentencias(self, stop_at_terminator=False):
+    def lista_sentencias(self, stop_at_while_do=False, stop_at_until=False):
         """Parsea sentencias hasta que el token actual ya no pueda iniciar una.
-        stop_at_terminator=True detiene al encontrar 'while' o 'until' (usado en do-while/until).
+
+        stop_at_until=True    → detiene ante 'until' (siempre cierre de do).
+        stop_at_while_do=True → detiene ante el 'while' que CIERRA el do,
+                                distinguiéndolo de un 'while' sentencia interna.
+
+        Estrategia de distinción:
+        - Un 'while' INTERNO siempre tiene un cuerpo: va seguido de su condición
+          y luego de '{' (variante con llaves) o sentencias + 'end'.
+        - El 'while' TERMINADOR del do va seguido de '(condición)' y luego de ';'.
+        Se escanea la secuencia '(' ... ')' y se verifica si el token siguiente
+        al ')' de cierre es ';', lo que indica terminador del do.
         """
         sentencias = []
         while self.es_inicio_sentencia():
-            if stop_at_terminator and (
-                self.coincide("PALABRA_RESERVADA", "while") or
-                self.coincide("PALABRA_RESERVADA", "until")
-            ):
+            if stop_at_until and self.coincide("PALABRA_RESERVADA", "until"):
                 break
+            if stop_at_while_do and self.coincide("PALABRA_RESERVADA", "while"):
+                if self._while_es_terminador_do():
+                    break  # Es el while de cierre del do, salir
             pos_antes = self.actual
             stmt = self.sentencia()
             if stmt is not None:
@@ -293,7 +303,68 @@ class Parser:
                 self.avanzar()
         return sentencias
 
+    def _while_es_terminador_do(self):
+        """Determina mediante lookahead si el 'while' actual cierra un 'do'.
 
+        Un while es TERMINADOR del do cuando tiene la forma:
+            while ( condicion ) ;
+        Es decir: condicion entre parentesis y, despues del ')' de cierre,
+        aparece directamente ';' — sin cuerpo de ningun tipo.
+
+        Un while INTERNO siempre tiene un cuerpo posterior al ')':
+            while ( cond ) { ... }          -> variante con llaves
+            while ( cond ) sentencias end   -> variante clasica
+            while expr sentencias end       -> variante sin parentesis
+
+        Algoritmo (no consume tokens):
+        1. Saltar 'while'.
+        2. Si no hay '(' inmediato -> while clasico interno -> False.
+        3. Saltar la condicion '(' ... ')' con conteo de profundidad.
+        4. Inspeccionar el token que sigue al ')' de cierre:
+               ';'  -> terminador del do -> True
+               '{'  -> while interno con llaves -> False
+               otro -> while clasico interno -> False
+
+        NOTA CLAVE: solo nos importa que hay INMEDIATAMENTE despues del ')'
+        de la condicion, porque eso distingue inequivocamente ambos casos:
+          - Terminador:       while(y==5);       -> ')' seguido de ';'
+          - Interno con {}:   while(x>7){ ... }  -> ')' seguido de '{'
+          - Interno clasico:  while expr ...     -> no hay '(' tras 'while'
+        """
+        pos = self.actual + 1
+        n = len(self.tokens)
+
+        if pos >= n:
+            return False
+
+        # Paso 2: debe haber '(' inmediatamente despues de 'while'
+        if self.tokens[pos].lexeme != "(":
+            return False
+
+        # Paso 3: saltar la condicion '(' ... ')' con profundidad balanceada
+        pos += 1      # saltar el '(' de apertura
+        profundidad = 1
+        while pos < n and profundidad > 0:
+            lex = self.tokens[pos].lexeme
+            if lex == "(":
+                profundidad += 1
+            elif lex == ")":
+                profundidad -= 1
+            pos += 1
+        # pos apunta ahora al token INMEDIATAMENTE despues del ')' de cierre
+
+        if pos >= n:
+            return False
+
+        # Paso 4: ';' tras el ')' => terminador; '{' o cualquier otra cosa => interno
+        return self.tokens[pos].lexeme == ";"
+
+    def _lookahead(self, n=1):
+        """Devuelve el token n posiciones adelante sin avanzar, o None si no existe."""
+        pos = self.actual + n
+        if pos < len(self.tokens):
+            return self.tokens[pos]
+        return None
 
     # sentencia → seleccion | iteracion | repeticion | sent_in | sent_out | asignacion
     def sentencia(self):
@@ -360,16 +431,11 @@ class Parser:
             "alternate": alternativa,
         }
 
-    # ──── iteracion → while expresion ( ';' | '{' lista_declaracion '}' [';'] | lista_sentencias end ) ────
+    # ──── iteracion → while expresion (lista_sentencias end | { lista_declaracion } [;]) ────
 
     def iteracion(self):
         self.avanzar()  # while
         condicion = self.expresion()
-
-        # Variante con punto y coma: while(cond); → cuerpo vacío
-        if self.coincide("SIMBOLO", ";"):
-            self.avanzar()
-            return {"type": "while", "test": condicion, "body": []}
 
         # Variante con llaves: while(cond){ ... };
         if self.coincide("SIMBOLO", "{"):
@@ -406,8 +472,16 @@ class Parser:
     def repeticion(self):
         self.avanzar()  # do
 
-        # Parsear el cuerpo del do. Se detendrá en el primer 'while' o 'until'
-        cuerpo = self.lista_sentencias(stop_at_terminator=True)
+        # Parsear el cuerpo del do.
+        # stop_at_while_do=True evita que un 'while(cond){...}' interno sea
+        # confundido con el 'while' que cierra el do.
+        # stop_at_until=True detiene ante 'until' (también es cierre del do).
+        cuerpo = self.lista_sentencias(stop_at_while_do=True, stop_at_until=True)
+
+        # Descartar ';' residuales que hayan quedado tras el último bloque
+        # interno (p.ej. el '}' + ';' del while-con-llaves interno).
+        while self.coincide("SIMBOLO", ";"):
+            self.avanzar()
 
         # Ahora el token actual DEBE ser 'while' o 'until' (terminador del do)
         if self.coincide("PALABRA_RESERVADA", "while") or self.coincide("PALABRA_RESERVADA", "until"):
@@ -419,6 +493,9 @@ class Parser:
                 "Se esperaba 'while' o 'until' despues del bloque do",
                 "while | until")
 
+        # La condición del do-while/do-until SIEMPRE va entre paréntesis.
+        # Llamamos a expresion() directamente; los paréntesis son parte de
+        # la expresión y componente() los maneja como subexpresión agrupada.
         condicion = self.expresion()
 
         # Consumir ';' al final de do-while/do-until
@@ -426,7 +503,14 @@ class Parser:
             self.avanzar()
 
         tipo_nodo = "do-until" if terminador == "until" else "do-while"
-        return {"type": tipo_nodo, "test": condicion, "body": cuerpo}
+        return {
+            "type": tipo_nodo,
+            "body": cuerpo,
+            "Cond. de término": {
+                "type": "Cond. de término",
+                "expresion": condicion
+            }
+        }
 
     # ──── sent_in → cin [>>] id ; ────
 
@@ -678,7 +762,7 @@ class Parser:
     # EXTENSIONES (fuera de gramática base)
     # ════════════════════════════════════════════
 
-    # bloque → { lista_declaracion } [;]
+    # bloque → { lista_declaracion }
     def bloque(self):
         self.avanzar()  # {
         declaraciones = self.lista_declaracion()
@@ -688,9 +772,6 @@ class Parser:
                 "Se esperaba '}' para cerrar bloque", "}")
             self.sincronizar()
         else:
-            self.avanzar()
-        # Consumir ';' opcional despues de '}'
-        if self.coincide("SIMBOLO", ";"):
             self.avanzar()
         return {"type": "bloque", "body": declaraciones}
 
