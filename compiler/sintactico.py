@@ -274,18 +274,16 @@ class Parser:
     # ════════════════════════════════════════════
 
     # lista_sentencias → sentencia*  (para cuerpos de if / while / do)
-    def lista_sentencias(self, stop_at_while=False, stop_at_until=False):
+    def lista_sentencias(self, stop_at_terminator=False):
         """Parsea sentencias hasta que el token actual ya no pueda iniciar una.
-
-        stop_at_while=True → detiene ante 'while' (usado en do-while,
-                              donde el primer while es el terminador).
-        stop_at_until=True → detiene ante 'until' (usado en do-until).
+        stop_at_terminator=True detiene al encontrar 'while' o 'until' (usado en do-while/until).
         """
         sentencias = []
         while self.es_inicio_sentencia():
-            if stop_at_while and self.coincide("PALABRA_RESERVADA", "while"):
-                break
-            if stop_at_until and self.coincide("PALABRA_RESERVADA", "until"):
+            if stop_at_terminator and (
+                self.coincide("PALABRA_RESERVADA", "while") or
+                self.coincide("PALABRA_RESERVADA", "until")
+            ):
                 break
             pos_antes = self.actual
             stmt = self.sentencia()
@@ -295,35 +293,7 @@ class Parser:
                 self.avanzar()
         return sentencias
 
-    def _tiene_until_adelante(self):
-        """Escanea tokens adelante para determinar si existe 'until'
-        al mismo nivel de anidación de llaves.
 
-        Si se encuentra 'until' → el do usa 'until' como terminador
-        y cualquier 'while' en el cuerpo es un loop interno.
-        Si NO se encuentra → el do usa 'while' como terminador
-        y el primer 'while' que aparezca cierra el do.
-        """
-        profundidad = 0
-        pos = self.actual
-        n = len(self.tokens)
-        while pos < n:
-            tok = self.tokens[pos]
-            if tok.type == "EOF":
-                break
-            if tok.type == "SIMBOLO":
-                if tok.lexeme == "{":
-                    profundidad += 1
-                elif tok.lexeme == "}":
-                    if profundidad > 0:
-                        profundidad -= 1
-                    else:
-                        break  # Salimos de nuestro ámbito
-            elif profundidad == 0 and tok.type == "PALABRA_RESERVADA":
-                if tok.lexeme == "until":
-                    return True
-            pos += 1
-        return False
 
     # sentencia → seleccion | iteracion | repeticion | sent_in | sent_out | asignacion
     def sentencia(self):
@@ -436,15 +406,8 @@ class Parser:
     def repeticion(self):
         self.avanzar()  # do
 
-        # Decidir estrategia: ¿el do termina con 'until' o con 'while'?
-        # Si hay 'until' adelante → while es loop interno, parar ante 'until'.
-        # Si NO hay 'until'      → el primer 'while' es el terminador del do.
-        usa_until = self._tiene_until_adelante()
-
-        if usa_until:
-            cuerpo = self.lista_sentencias(stop_at_until=True)
-        else:
-            cuerpo = self.lista_sentencias(stop_at_while=True)
+        # Parsear el cuerpo del do. Se detendrá en el primer 'while' o 'until'
+        cuerpo = self.lista_sentencias(stop_at_terminator=True)
 
         # Ahora el token actual DEBE ser 'while' o 'until' (terminador del do)
         if self.coincide("PALABRA_RESERVADA", "while") or self.coincide("PALABRA_RESERVADA", "until"):
