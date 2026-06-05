@@ -207,7 +207,7 @@ class Parser:
             if self.es_tipo_actual():
                 decl = self.declaracion_variable()
                 if decl is not None:
-                    declaraciones.append(decl)  # Solo hacemos append del nodo principal
+                    declaraciones.append(decl)
             elif self.es_inicio_sentencia():
                 stmt = self.sentencia()
                 if stmt is not None:
@@ -256,7 +256,7 @@ class Parser:
             "type": "declaracion",
             "varType": tipo,
             "children": [
-                {"type": "Identificador", "name": n}
+                {"type": f"Identificador: {n}"}
                 for n in nombres
             ]
         }
@@ -434,10 +434,8 @@ class Parser:
             self.sincronizar()
             return {
                 "type": "cin",
-                "identifier": {
-                    "type": "Error",
-                    "description": "Identificador faltante despues de cin",
-                },
+                # ── MODIFICACIÓN 1: nodo hoja simplificado en caso de error ──
+                "identifier": {"type": "Error: Identificador faltante despues de cin"},
             }
 
         if not self.coincide("SIMBOLO", ";"):
@@ -449,7 +447,8 @@ class Parser:
 
         return {
             "type": "cin",
-            "identifier": {"type": "Identificador", "name": ident.lexeme},
+            # ── MODIFICACIÓN 1: nodo hoja simplificado ──
+            "identifier": {"type": f"Identificador: {ident.lexeme}"},
         }
 
     # ──── sent_out → cout [<<] expresion ; ────
@@ -478,7 +477,7 @@ class Parser:
     def asignacion(self):
         ident = self.avanzar()  # id
 
-        # Manejo de id ++ ; e id -- ;
+        # ── MODIFICACIÓN 2a: incremento — argument simplificado ──
         if self.coincide("INCREMENTO"):
             op = self.avanzar().lexeme
             if self.coincide("SIMBOLO", ";"):
@@ -488,9 +487,10 @@ class Parser:
                 self.sincronizar()
             return {
                 "type": op,
-                "argument": {"type": "Identificador", "name": ident.lexeme},
+                "argument": {"type": f"Identificador: {ident.lexeme}"},
             }
-        
+
+        # ── MODIFICACIÓN 2b: decremento — argument simplificado ──
         if self.coincide("DECREMENTO"):
             op = self.avanzar().lexeme
             if self.coincide("SIMBOLO", ";"):
@@ -500,7 +500,7 @@ class Parser:
                 self.sincronizar()
             return {
                 "type": op,
-                "argument": {"type": "Identificador", "name": ident.lexeme},
+                "argument": {"type": f"Identificador: {ident.lexeme}"},
             }
 
         # Asignación id = ...
@@ -518,7 +518,8 @@ class Parser:
             self.avanzar()
             return {
                 "type": "=",
-                "left": {"type": "Identificador", "name": ident.lexeme},
+                # ── MODIFICACIÓN 2c: left simplificado ──
+                "left": {"type": f"Identificador: {ident.lexeme}"},
                 "right": None,
             }
 
@@ -535,7 +536,8 @@ class Parser:
 
         return {
             "type": "=",
-            "left": {"type": "Identificador", "name": ident.lexeme},
+            # ── MODIFICACIÓN 2c: left simplificado ──
+            "left": {"type": f"Identificador: {ident.lexeme}"},
             "right": expr,
         }
 
@@ -641,13 +643,17 @@ class Parser:
                 "Se esperaba ')' despues de la expresion", ")")
             return expr
 
-        # numero
-        if self.coincide("ENTERO") or self.coincide("REAL"):
-            return {"type": "Literal", "value": self.avanzar().lexeme}
+        # ── MODIFICACIÓN 3a: número entero — nodo hoja simplificado ──
+        if self.coincide("ENTERO"):
+            return {"type": f"Literal: {self.avanzar().lexeme}"}
 
-        # id
+        # ── MODIFICACIÓN 3b: número real — nodo hoja simplificado ──
+        if self.coincide("REAL"):
+            return {"type": f"Literal: {self.avanzar().lexeme}"}
+
+        # ── MODIFICACIÓN 3c: identificador — nodo hoja simplificado ──
         if self.coincide("IDENTIFICADOR"):
-            return {"type": "Identificador", "name": self.avanzar().lexeme}
+            return {"type": f"Identificador: {self.avanzar().lexeme}"}
 
         # Error: expresion no reconocida
         desc = f"Se esperaba expresion, se encontro '{tok.lexeme}'"
