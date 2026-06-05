@@ -207,10 +207,7 @@ class Parser:
             if self.es_tipo_actual():
                 decl = self.declaracion_variable()
                 if decl is not None:
-                    if isinstance(decl, list):
-                        declaraciones.extend(decl)
-                    else:
-                        declaraciones.append(decl)
+                    declaraciones.append(decl)  # Solo hacemos append del nodo principal
             elif self.es_inicio_sentencia():
                 stmt = self.sentencia()
                 if stmt is not None:
@@ -254,12 +251,15 @@ class Parser:
         else:
             self.avanzar()
 
-        return [
-            {"type": "declaracion",
-             "varType": tipo,
-             "name": {"type": "Identificador", "name": n}}
-            for n in nombres
-        ]
+        # Construimos un solo nodo con múltiples hijos
+        return {
+            "type": "declaracion",
+            "varType": tipo,
+            "children": [
+                {"type": "Identificador", "name": n}
+                for n in nombres
+            ]
+        }
 
     # tipo → int | float | bool
     def tipo(self):
