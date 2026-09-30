@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   /* -- AST -- */
   openAstWindow: (astData) => ipcRenderer.send('ast:open', astData),
 
+  /* -- Semántico -- */
+  exportSemanticReports: (reports) => ipcRenderer.invoke('semantic:export', reports),
+
   onAstData: (callback) => {
     ipcRenderer.on('ast:data', (_event, data) => callback(data));
   },

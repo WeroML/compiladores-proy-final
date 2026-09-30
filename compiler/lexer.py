@@ -33,7 +33,7 @@ PALABRAS_RESERVADAS = {
 REGLAS_TOKENS = [
     ("COMENTARIO_LINEA",       re.compile(r"//[^\n]*")),
     ("COMENTARIO_BLOQUE",      re.compile(r"/\*.*?\*/", re.DOTALL)),
-    ("ESPACIO_EN_BLANCO",      re.compile(r"[ \t\r]+")),
+    ("ESPACIO_EN_BLANCO",      re.compile(r"[ \t\r\u00a0]+")),  # incluye espacio no separable
     ("NUEVA_LINEA",            re.compile(r"\n")),
     ("IDENTIFICADOR_INVALIDO", re.compile(r"\d+[A-Za-z][A-Za-z0-9]*")),  # Ej: 9abc
     ("REAL_INCOMPLETO",        re.compile(r"\d+\.(?!\d)")),  # Ej: 32.
@@ -110,7 +110,7 @@ def reconocer_operador_compuesto(codigo_fuente, indice, linea, columna):
     indice_actual = indice + 1
 
     # Saltar espacios y saltos de línea de forma lógica, como en la máquina de estados.
-    while indice_actual < len(codigo_fuente) and codigo_fuente[indice_actual] in " \t\r\n":
+    while indice_actual < len(codigo_fuente) and codigo_fuente[indice_actual] in " \t\r\n\u00a0":
         caracter_espacio = codigo_fuente[indice_actual]
         linea_actual, columna_actual = avanzar_posicion(caracter_espacio, linea_actual, columna_actual)
         indice_actual += 1

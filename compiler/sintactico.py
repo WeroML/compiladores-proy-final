@@ -148,6 +148,14 @@ class Parser:
 
     # ──── Helpers ────
 
+    @staticmethod
+    def pos(tok):
+        """Posición (línea, columna) de un token, que se conserva en el AST
+        para que las fases posteriores (semántica) puedan reportar errores."""
+        if tok is None:
+            return {}
+        return {"line": tok.line, "column": tok.column}
+
     def es_tipo_actual(self):
         if self.es_fin():
             return False
@@ -197,7 +205,7 @@ class Parser:
         else:
             self.avanzar()
 
-        return {"type": "programa", "body": cuerpo}
+        return {"type": "programa", "body": cuerpo, "line": 1, "column": 1}
 
     # lista_declaracion → (declaracion_variable | sentencia)*
     def lista_declaracion(self):
@@ -224,6 +232,7 @@ class Parser:
 
     # declaracion_variable → tipo identificador (, identificador)* ;
     def declaracion_variable(self):
+        tok_tipo = self.token_actual()
         tipo = self.tipo()
         if tipo is None:
             return None
@@ -237,7 +246,7 @@ class Parser:
             if ident is None:
                 self.sincronizar()
                 return None
-            nombres.append(ident.lexeme)
+            nombres.append(ident)
             if self.coincide("SIMBOLO", ","):
                 self.avanzar()
             else:
@@ -256,9 +265,10 @@ class Parser:
             "type": "declaracion",
             "varType": tipo,
             "children": [
-                {"type": f"Identificador: {n}"}
+                {"type": f"Identificador: {n.lexeme}", **self.pos(n)}
                 for n in nombres
-            ]
+            ],
+            **self.pos(tok_tipo),
         }
 
     # tipo → int | float | bool
@@ -392,12 +402,12 @@ class Parser:
         desc = f"Sentencia no reconocida: '{tok.lexeme}'"
         self.registrar_error(tok, desc, "sentencia valida")
         self.sincronizar()
-        return {"type": "Error", "description": desc}
+        return {"type": "Error", "description": desc, **self.pos(tok)}
 
     # ──── seleccion → if expresion then lista_sentencias [else lista_sentencias] end ────
 
     def seleccion(self):
-        self.avanzar()  # if
+        tok_if = self.avanzar()  # if
         condicion = self.expresion()
 
         if not self.coincide("PALABRA_RESERVADA", "then"):
@@ -429,12 +439,13 @@ class Parser:
             "test": condicion,
             "consequent": consecuencia,
             "alternate": alternativa,
+            **self.pos(tok_if),
         }
 
     # ──── iteracion → while expresion (lista_sentencias end | { lista_declaracion } [;]) ────
 
     def iteracion(self):
-        self.avanzar()  # while
+        tok_while = self.avanzar()  # while
         condicion = self.expresion()
 
         # Variante con llaves: while(cond){ ... };
@@ -450,7 +461,7 @@ class Parser:
             # Consumir ';' opcional despues de '}'
             if self.coincide("SIMBOLO", ";"):
                 self.avanzar()
-            return {"type": "while", "test": condicion, "body": cuerpo}
+            return {"type": "while", "test": condicion, "body": cuerpo, **self.pos(tok_while)}
 
         # Variante clásica: while expr sentencias end
         cuerpo = self.lista_sentencias()
@@ -465,12 +476,12 @@ class Parser:
             if self.coincide("SIMBOLO", ";"):
                 self.avanzar()
 
-        return {"type": "while", "test": condicion, "body": cuerpo}
+        return {"type": "while", "test": condicion, "body": cuerpo, **self.pos(tok_while)}
 
     # ──── repeticion → do lista_sentencias (while | until) expresion ────
 
     def repeticion(self):
-        self.avanzar()  # do
+        tok_do = self.avanzar()  # do
 
         # Parsear el cuerpo del do.
         # stop_at_while_do=True evita que un 'while(cond){...}' interno sea
@@ -485,8 +496,10 @@ class Parser:
 
         # Ahora el token actual DEBE ser 'while' o 'until' (terminador del do)
         if self.coincide("PALABRA_RESERVADA", "while") or self.coincide("PALABRA_RESERVADA", "until"):
-            terminador = self.avanzar().lexeme  # while | until
+            tok_term = self.avanzar()
+            terminador = tok_term.lexeme  # while | until
         else:
+            tok_term = self.token_actual()
             terminador = "while"
             self.registrar_error(
                 self.token_actual(),
@@ -508,14 +521,16 @@ class Parser:
             "body": cuerpo,
             "Cond. de término": {
                 "type": "Cond. de término",
-                "expresion": condicion
-            }
+                "expresion": condicion,
+                **self.pos(tok_term),
+            },
+            **self.pos(tok_do),
         }
 
     # ──── sent_in → cin [>>] id ; ────
 
     def sent_in(self):
-        self.avanzar()  # cin
+        tok_cin = self.avanzar()  # cin
 
         # >> (opcional — se acepta tanto 'cin >> x' como 'cin x')
         if self.coincide("ENTRADA"):
@@ -531,6 +546,7 @@ class Parser:
                 "type": "cin",
                 # ── MODIFICACIÓN 1: nodo hoja simplificado en caso de error ──
                 "identifier": {"type": "Error: Identificador faltante despues de cin"},
+                **self.pos(tok_cin),
             }
 
         if not self.coincide("SIMBOLO", ";"):
@@ -543,13 +559,14 @@ class Parser:
         return {
             "type": "cin",
             # ── MODIFICACIÓN 1: nodo hoja simplificado ──
-            "identifier": {"type": f"Identificador: {ident.lexeme}"},
+            "identifier": {"type": f"Identificador: {ident.lexeme}", **self.pos(ident)},
+            **self.pos(tok_cin),
         }
 
     # ──── sent_out → cout [<<] expresion ; ────
 
     def sent_out(self):
-        self.avanzar()  # cout
+        tok_cout = self.avanzar()  # cout
 
         # << (opcional — se acepta tanto 'cout << expr' como 'cout expr')
         if self.coincide("SALIDA"):
@@ -564,7 +581,7 @@ class Parser:
         else:
             self.avanzar()
 
-        return {"type": "cout", "expression": expr}
+        return {"type": "cout", "expression": expr, **self.pos(tok_cout)}
 
     # ──── asignacion → id = sent_expresion | id ++ ; | id -- ; ────
     # sent_expresion → expresion ; | ;
@@ -582,7 +599,8 @@ class Parser:
                 self.sincronizar()
             return {
                 "type": op,
-                "argument": {"type": f"Identificador: {ident.lexeme}"},
+                "argument": {"type": f"Identificador: {ident.lexeme}", **self.pos(ident)},
+                **self.pos(ident),
             }
 
         # ── MODIFICACIÓN 2b: decremento — argument simplificado ──
@@ -595,7 +613,8 @@ class Parser:
                 self.sincronizar()
             return {
                 "type": op,
-                "argument": {"type": f"Identificador: {ident.lexeme}"},
+                "argument": {"type": f"Identificador: {ident.lexeme}", **self.pos(ident)},
+                **self.pos(ident),
             }
 
         # Asignación id = ...
@@ -604,9 +623,9 @@ class Parser:
             desc = f"Se esperaba '=', '++' o '--' despues de '{ident.lexeme}'"
             self.registrar_error(tok, desc, "=")
             self.sincronizar()
-            return {"type": "Error", "description": desc}
+            return {"type": "Error", "description": desc, **self.pos(tok)}
 
-        self.avanzar()  # =
+        tok_asig = self.avanzar()  # =
 
         # sent_expresion → ;   (asignación vacía)
         if self.coincide("SIMBOLO", ";"):
@@ -614,8 +633,9 @@ class Parser:
             return {
                 "type": "=",
                 # ── MODIFICACIÓN 2c: left simplificado ──
-                "left": {"type": f"Identificador: {ident.lexeme}"},
+                "left": {"type": f"Identificador: {ident.lexeme}", **self.pos(ident)},
                 "right": None,
+                **self.pos(tok_asig),
             }
 
         # sent_expresion → expresion ;
@@ -632,8 +652,9 @@ class Parser:
         return {
             "type": "=",
             # ── MODIFICACIÓN 2c: left simplificado ──
-            "left": {"type": f"Identificador: {ident.lexeme}"},
+            "left": {"type": f"Identificador: {ident.lexeme}", **self.pos(ident)},
             "right": expr,
+            **self.pos(tok_asig),
         }
 
     # ════════════════════════════════════════════
@@ -645,12 +666,14 @@ class Parser:
     def expresion(self):
         izq = self.expresion_relacional()
         while not self.es_fin() and self.coincide("LOGICO") and self.token_actual().lexeme in {"&&", "||"}:
-            op = self.avanzar().lexeme
+            tok_op = self.avanzar()
+            op = tok_op.lexeme
             der = self.expresion_relacional()
             izq = {
                 "type": op,
                 "left": izq,
                 "right": der,
+                **self.pos(tok_op),
             }
         return izq
 
@@ -659,12 +682,14 @@ class Parser:
     def expresion_relacional(self):
         izq = self.expresion_simple()
         if self.coincide("RELACIONAL"):
-            op = self.avanzar().lexeme
+            tok_op = self.avanzar()
+            op = tok_op.lexeme
             der = self.expresion_simple()
             return {
                 "type": op,
                 "left": izq,
                 "right": der,
+                **self.pos(tok_op),
             }
         return izq
 
@@ -675,12 +700,14 @@ class Parser:
         while not self.es_fin():
             tok = self.token_actual()
             if tok.type == "ARITMETICO" and tok.lexeme in {"+", "-"}:
-                op = self.avanzar().lexeme
+                tok_op = self.avanzar()
+                op = tok_op.lexeme
                 der = self.termino()
                 izq = {
                     "type": op,
                     "left": izq,
                     "right": der,
+                    **self.pos(tok_op),
                 }
             else:
                 break
@@ -692,12 +719,14 @@ class Parser:
         izq = self.factor()
         while (self.coincide("ARITMETICO")
                and self.token_actual().lexeme in {"*", "/", "%"}):
-            op = self.avanzar().lexeme
+            tok_op = self.avanzar()
+            op = tok_op.lexeme
             der = self.factor()
             izq = {
                 "type": op,
                 "left": izq,
                 "right": der,
+                **self.pos(tok_op),
             }
         return izq
 
@@ -707,12 +736,14 @@ class Parser:
         izq = self.componente()
         while (self.coincide("ARITMETICO")
                and self.token_actual().lexeme == "^"):
-            op = self.avanzar().lexeme
+            tok_op = self.avanzar()
+            op = tok_op.lexeme
             der = self.componente()
             izq = {
                 "type": op,
                 "left": izq,
                 "right": der,
+                **self.pos(tok_op),
             }
         return izq
 
@@ -722,11 +753,12 @@ class Parser:
 
         # Negación lógica como prefijo (solo '!')
         if self.coincide("LOGICO") and tok.lexeme == "!":
-            op = self.avanzar().lexeme
+            tok_op = self.avanzar()
             arg = self.componente()
             return {
-                "type": op,
+                "type": tok_op.lexeme,
                 "argument": arg,
+                **self.pos(tok_op),
             }
 
         # ( expresion )
@@ -740,15 +772,18 @@ class Parser:
 
         # ── MODIFICACIÓN 3a: número entero — nodo hoja simplificado ──
         if self.coincide("ENTERO"):
-            return {"type": f"Literal: {self.avanzar().lexeme}"}
+            lit = self.avanzar()
+            return {"type": f"Literal: {lit.lexeme}", **self.pos(lit)}
 
         # ── MODIFICACIÓN 3b: número real — nodo hoja simplificado ──
         if self.coincide("REAL"):
-            return {"type": f"Literal: {self.avanzar().lexeme}"}
+            lit = self.avanzar()
+            return {"type": f"Literal: {lit.lexeme}", **self.pos(lit)}
 
         # ── MODIFICACIÓN 3c: identificador — nodo hoja simplificado ──
         if self.coincide("IDENTIFICADOR"):
-            return {"type": f"Identificador: {self.avanzar().lexeme}"}
+            ident = self.avanzar()
+            return {"type": f"Identificador: {ident.lexeme}", **self.pos(ident)}
 
         # Error: expresion no reconocida
         desc = f"Se esperaba expresion, se encontro '{tok.lexeme}'"
@@ -756,7 +791,7 @@ class Parser:
             tok, "Se esperaba una expresion",
             "IDENTIFICADOR | LITERAL | ( )")
         self.sincronizar()
-        return {"type": "Error", "description": desc}
+        return {"type": "Error", "description": desc, **self.pos(tok)}
 
     # ════════════════════════════════════════════
     # EXTENSIONES (fuera de gramática base)
@@ -764,7 +799,7 @@ class Parser:
 
     # bloque → { lista_declaracion }
     def bloque(self):
-        self.avanzar()  # {
+        tok_llave = self.avanzar()  # {
         declaraciones = self.lista_declaracion()
         if not self.coincide("SIMBOLO", "}"):
             self.registrar_error(
@@ -773,11 +808,11 @@ class Parser:
             self.sincronizar()
         else:
             self.avanzar()
-        return {"type": "bloque", "body": declaraciones}
+        return {"type": "bloque", "body": declaraciones, **self.pos(tok_llave)}
 
     # switch → switch ( expresion ) { lista_casos }
     def sentencia_switch(self):
-        self.avanzar()  # switch
+        tok_switch = self.avanzar()  # switch
         self.consumir("SIMBOLO", "(", "Se esperaba '(' despues de switch", "(")
         expresion_switch = self.expresion()
         self.consumir("SIMBOLO", ")", "Se esperaba ')' despues de la expresion", ")")
@@ -788,6 +823,7 @@ class Parser:
             "type": "switch",
             "discriminant": expresion_switch,
             "cases": casos,
+            **self.pos(tok_switch),
         }
 
     def lista_casos(self):
@@ -808,17 +844,17 @@ class Parser:
         return casos
 
     def caso_switch(self):
-        self.avanzar()  # case
+        tok_case = self.avanzar()  # case
         valor = self.componente()
         self.consumir("SIMBOLO", ":", "Se esperaba ':' despues del case", ":")
         cuerpo = self.sentencias_hasta({"case", "default", "}"})
-        return {"type": "case", "test": valor, "consequent": cuerpo}
+        return {"type": "case", "test": valor, "consequent": cuerpo, **self.pos(tok_case)}
 
     def caso_default(self):
-        self.avanzar()  # default
+        tok_default = self.avanzar()  # default
         self.consumir("SIMBOLO", ":", "Se esperaba ':' despues de default", ":")
         cuerpo = self.sentencias_hasta({"case", "default", "}"})
-        return {"type": "default", "test": None, "consequent": cuerpo}
+        return {"type": "default", "test": None, "consequent": cuerpo, **self.pos(tok_default)}
 
     def sentencias_hasta(self, delimitadores):
         sentencias = []

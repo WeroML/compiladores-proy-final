@@ -15,6 +15,7 @@ let editor       = null;   // Instancia de Monaco Editor
 let isModified   = false;
 let currentFileName = 'Sin título';
 let lastAst = null;
+let lastSemantic = null;   // Último resultado del análisis semántico
 
 /* -- Referencias DOM -- */
 const $ = (sel) => document.querySelector(sel);
@@ -44,7 +45,7 @@ function registerCompilerLanguage() {
       root: [
         [/\/\*/, 'comment.block', '@comment'],
         [/\/\/.*$/, 'comment.line'],
-        [/\b(?:if|else|end|do|while|switch|case|default|int|float|bool|main|cin|cout)\b/, 'keyword.reserved'],
+        [/\b(?:if|then|else|end|do|while|until|switch|case|default|int|float|bool|main|cin|cout)\b/, 'keyword.reserved'],
         [/\b\d+\.\d+\b/, 'number.real'],
         [/\b\d+\b/, 'number.integer'],
         [/\+\+/, 'operator.arithmetic'],
@@ -265,11 +266,17 @@ async function runPhase(phase, openWindow = false) {
           window.electronAPI.openAstWindow(lastAst);
         }
       }
-      populateRightPanel(map.rightTab, data, phase);
-      if (map.errorTab && data.errors) {
-        populateErrorPanel(map.errorTab, map.badge, data.errors);
+      if (data.annotatedAst) {
+        // Semántico y Hash Table comparten el mismo resultado
+        showSemanticResults(data);
+        if (phase === 'semantico') activateTab('bottom-tabs', 'tab-err-semantico');
+      } else {
+        populateRightPanel(map.rightTab, data, phase);
+        if (map.errorTab && data.errors) {
+          populateErrorPanel(map.errorTab, map.badge, data.errors);
+        }
+        setStatus('Compilación exitosa');
       }
-      setStatus('Compilación exitosa');
     } catch {
       if (phase === 'sintactico') {
         lastAst = null;
@@ -325,8 +332,6 @@ function populateRightPanel(tabId, data, phase) {
 
   if (phase === 'lexico' && data.tokens) {
     pane.innerHTML = buildTokenTable(data.tokens);
-  } else if (phase === 'hashtable' && data.symbols) {
-    pane.innerHTML = buildHashTable(data.symbols);
   } else if (phase === 'sintactico' && data.ast) {
     pane.innerHTML = renderAstTree(data.ast);
   } else if (phase === 'sintactico' && data.tree) {
@@ -409,13 +414,16 @@ function renderAstTree(ast) {
   return `<div class="ast-tree">${renderAstNode(ast, 'AST')}</div>`;
 }
 
-function renderAstNode(node, label) {
+// Claves de metadatos que no forman parte de la estructura del árbol
+const AST_META_KEYS = new Set(['type', 'line', 'column', 'sem']);
+
+function renderAstNode(node, label, annotated = false) {
   if (node === null || node === undefined) {
     return `<details open><summary>${escapeHtml(label)}</summary><div class="ast-leaf">null</div></details>`;
   }
 
   if (Array.isArray(node)) {
-    const children = node.map((child, index) => renderAstNode(child, `[${index}]`)).join('');
+    const children = node.map((child, index) => renderAstNode(child, `[${index}]`, annotated)).join('');
     return `<details open><summary>${escapeHtml(label)} [${node.length}]</summary>${children}</details>`;
   }
 
@@ -424,9 +432,177 @@ function renderAstNode(node, label) {
   }
 
   const nodeType = node.type ? node.type : label;
-  const entries = Object.entries(node).filter(([key]) => key !== 'type');
-  const children = entries.map(([key, value]) => renderAstNode(value, key)).join('');
-  return `<details open><summary>${escapeHtml(nodeType)}</summary>${children}</details>`;
+  const entries = Object.entries(node).filter(([key]) => !AST_META_KEYS.has(key));
+  const children = entries.map(([key, value]) => renderAstNode(value, key, annotated)).join('');
+  let semHtml = '';
+  if (annotated && node.sem) {
+    const cls = node.sem.error ? 'sem-attrs sem-error' : 'sem-attrs';
+    const title = [node.sem.regla, node.line ? `Línea ${node.line}, Col ${node.column}` : '']
+      .filter(Boolean).join(' · ');
+    semHtml = ` <span class="${cls}" title="${escapeHtml(title)}">${escapeHtml(formatSem(node.sem))}</span>`;
+  }
+  return `<details open><summary>${escapeHtml(nodeType)}${semHtml}</summary>${children}</details>`;
+}
+
+/* -- Análisis semántico -- */
+
+const SEM_KEY_ORDER = ['tipo', 'dtype', 'val', 'conversion', 'ambito', 'loc', 'offset', 'verificacion', 'error'];
+
+function formatSemValue(value) {
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  return String(value);
+}
+
+function formatSem(sem) {
+  const parts = SEM_KEY_ORDER
+    .filter((key) => sem[key] !== undefined && sem[key] !== null)
+    .map((key) => `${key}: ${formatSemValue(sem[key])}`);
+  return parts.length ? `⟨${parts.join(', ')}⟩` : '';
+}
+
+function showSemanticResults(data) {
+  lastSemantic = data;
+  const summary = data.summary || {};
+
+  document.getElementById('tab-semantico').innerHTML = buildSemanticPanel(data);
+  document.getElementById('tab-hashtable').innerHTML = buildHashTableView(data.symbolTable);
+
+  // Los errores de todas las fases se muestran en su lista correspondiente
+  populateErrorPanel('tab-err-lexico', 'badge-err-lexico', data.lexErrors || []);
+  populateErrorPanel('tab-err-sintactico', 'badge-err-sintactico', data.syntaxErrors || []);
+  populateErrorPanel('tab-err-semantico', 'badge-err-semantico', data.errors || []);
+
+  if (summary.semanticErrors) {
+    setStatus(`${summary.semanticErrors} error(es) semántico(s)`, 'var(--red)');
+  } else if (!summary.valid) {
+    setStatus('Sin errores semánticos (hay errores previos)', 'var(--yellow)');
+  } else {
+    setStatus('Análisis semántico correcto');
+  }
+}
+
+function buildSemanticPanel(data) {
+  const summary = data.summary || {};
+  const semErrors = summary.semanticErrors || 0;
+  const status = semErrors
+    ? `<span class="sem-status bad">✕ ${semErrors} error(es) semántico(s)</span>`
+    : '<span class="sem-status ok">✓ Sin errores semánticos</span>';
+  const previous = (summary.lexErrors || summary.syntaxErrors)
+    ? `<div class="sem-warning">El código tiene ${summary.lexErrors} error(es) léxico(s) y ${summary.syntaxErrors} sintáctico(s); el análisis se realizó sobre el AST recuperado.</div>`
+    : '';
+
+  return `
+    <div class="sem-summary">
+      ${status}
+      <span class="sem-count">Símbolos: ${summary.symbols || 0}</span>
+      <span class="sem-spacer"></span>
+      <button class="sem-btn" data-sem-action="graph" title="Ver AST original y anotado en el visor gráfico">Árbol gráfico</button>
+      <button class="sem-btn" data-sem-action="export" title="Guardar AST, AST anotado, tabla y errores en archivos .txt">Exportar evidencias</button>
+    </div>
+    ${previous}
+    <div class="sub-tab-bar">
+      <button class="sub-tab-btn active" data-sub="sem-anotado">AST anotado</button>
+      <button class="sub-tab-btn" data-sub="sem-original">AST original</button>
+      <button class="sub-tab-btn" data-sub="sem-tabla">Tabla de símbolos</button>
+      <button class="sub-tab-btn" data-sub="sem-recorrido">Recorrido</button>
+    </div>
+    <div class="sub-pane active" data-pane="sem-anotado">
+      <div class="ast-tree">${renderAstNode(data.annotatedAst, 'AST', true)}</div>
+    </div>
+    <div class="sub-pane" data-pane="sem-original">
+      <div class="ast-tree">${renderAstNode(data.ast, 'AST')}</div>
+    </div>
+    <div class="sub-pane" data-pane="sem-tabla">${buildSymbolTable(data.symbolTable)}</div>
+    <div class="sub-pane" data-pane="sem-recorrido">${buildTraceTable(data.trace || [])}</div>`;
+}
+
+function buildSymbolTable(table) {
+  const symbols = (table && table.symbols) || [];
+  if (!symbols.length) return '<div class="placeholder"><span>No hay identificadores declarados</span></div>';
+
+  let html = `<table class="result-table">
+    <thead><tr>
+      <th>#</th><th>Nombre</th><th>Tipo</th><th>Ámbito</th><th>Dirección</th>
+      <th>Desplaz.</th><th>Tamaño</th><th>Líneas</th>
+    </tr></thead><tbody>`;
+  symbols.forEach((s, i) => {
+    html += `<tr>
+      <td>${i + 1}</td>
+      <td>${escapeHtml(s.name)}</td>
+      <td>${escapeHtml(s.type)}</td>
+      <td>${escapeHtml(s.scope)}</td>
+      <td>${s.loc}</td>
+      <td>${s.offset}</td>
+      <td>${s.size} B</td>
+      <td>${escapeHtml(s.lines.join(', '))}</td>
+    </tr>`;
+  });
+  return html + '</tbody></table>';
+}
+
+function buildTraceTable(trace) {
+  if (!trace.length) return '<div class="placeholder"><span>Sin pasos registrados</span></div>';
+
+  let html = `<table class="result-table">
+    <thead><tr><th>Paso</th><th>Línea</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>`;
+  trace.forEach((t) => {
+    html += `<tr>
+      <td>${t.step}</td>
+      <td>${t.line ?? ''}</td>
+      <td><span class="trace-action trace-${escapeHtml(t.action.toLowerCase())}">${escapeHtml(t.action)}</span></td>
+      <td>${escapeHtml(t.detail)}</td>
+    </tr>`;
+  });
+  return html + '</tbody></table>';
+}
+
+function buildHashTableView(table) {
+  if (!table || !table.symbols || !table.symbols.length) {
+    return '<div class="placeholder"><span>Tabla vacía</span></div>';
+  }
+
+  let html = `<table class="result-table">
+    <thead><tr>
+      <th>Bucket</th><th>Nombre</th><th>Tipo</th><th>Ámbito</th><th>Dirección</th><th>Líneas</th>
+    </tr></thead><tbody>`;
+  [...table.symbols].sort((a, b) => a.bucket - b.bucket).forEach((s) => {
+    html += `<tr>
+      <td>${s.bucket}</td>
+      <td>${escapeHtml(s.name)}</td>
+      <td>${escapeHtml(s.type)}</td>
+      <td>${escapeHtml(s.scope)}</td>
+      <td>${s.loc}</td>
+      <td>${escapeHtml(s.lines.join(', '))}</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+
+  html += `<div class="hash-chains"><div class="hash-title">Tabla hash de ${table.size} posiciones · encadenamiento</div>`;
+  table.buckets.forEach((b) => {
+    html += `<div class="hash-chain"><span class="hash-index">[${b.index}]</span> → ${escapeHtml(b.chain.join(' → '))}</div>`;
+  });
+  return html + '</div>';
+}
+
+function initSemanticPanel() {
+  document.getElementById('tab-semantico').addEventListener('click', async (e) => {
+    const sub = e.target.closest('.sub-tab-btn');
+    if (sub) {
+      const pane = e.currentTarget;
+      pane.querySelectorAll('.sub-tab-btn').forEach((b) => b.classList.toggle('active', b === sub));
+      pane.querySelectorAll('.sub-pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === sub.dataset.sub));
+      return;
+    }
+
+    const btn = e.target.closest('.sem-btn');
+    if (!btn || !lastSemantic) return;
+    if (btn.dataset.semAction === 'graph') {
+      window.electronAPI.openAstWindow({ original: lastSemantic.ast, annotated: lastSemantic.annotatedAst });
+    } else if (btn.dataset.semAction === 'export') {
+      const saved = await window.electronAPI.exportSemanticReports(lastSemantic.reports);
+      if (saved) setStatus(`Evidencias guardadas en ${saved.dir}`);
+    }
+  });
 }
 
 function buildTokenTable(tokens) {
@@ -444,28 +620,6 @@ function buildTokenTable(tokens) {
       <td>${escapeHtml(t.value || t.lexeme || '')}</td>
       <td>${t.line || ''}</td>
       <td>${t.column || ''}</td>
-    </tr>`;
-  });
-
-  html += '</tbody></table>';
-  return html;
-}
-
-function buildHashTable(symbols) {
-  if (!symbols.length) return '<div class="placeholder"><span>Tabla vacía</span></div>';
-
-  let html = `<table class="result-table">
-    <thead><tr>
-      <th>#</th><th>Nombre</th><th>Tipo</th><th>Valor</th><th>Scope</th>
-    </tr></thead><tbody>`;
-
-  symbols.forEach((s, i) => {
-    html += `<tr>
-      <td>${i + 1}</td>
-      <td>${escapeHtml(s.name || '')}</td>
-      <td>${escapeHtml(s.type || '')}</td>
-      <td>${escapeHtml(String(s.value ?? ''))}</td>
-      <td>${escapeHtml(s.scope || '')}</td>
     </tr>`;
   });
 
@@ -570,6 +724,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initTabs();
   initToolbar();
   initResize();
+  initSemanticPanel();
 
   // Mostrar plataforma en status bar
   const platform = window.electronAPI.getPlatform();

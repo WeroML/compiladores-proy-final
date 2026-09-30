@@ -6,6 +6,30 @@ let g = null;
 let root = null;
 let nodeId = 0;
 let zoom = null;
+let treeData = null;       // { original, annotated } cuando viene del semántico
+let currentView = 'annotated';
+
+// Claves de metadatos que no forman parte de la estructura del árbol
+const META_KEYS = new Set(['type', 'line', 'column', 'sem']);
+const SEM_KEYS = ['tipo', 'dtype', 'val', 'conversion', 'error'];
+
+function semLabel(sem) {
+  if (!sem) return '';
+  const parts = SEM_KEYS
+    .filter((key) => sem[key] !== undefined && sem[key] !== null)
+    .map((key) => {
+      const value = typeof sem[key] === 'boolean' ? (sem[key] ? 'true' : 'false') : sem[key];
+      return `${key}: ${value}`;
+    });
+  return parts.length ? `⟨${parts.join(', ')}⟩` : '';
+}
+
+function semTooltip(sem) {
+  if (!sem) return '';
+  return Object.entries(sem)
+    .map(([key, value]) => `${key}: ${value}`)
+    .join('\n');
+}
 
 function toHierarchy(node, label = 'AST') {
   if (node === null || node === undefined) {
@@ -23,7 +47,7 @@ function toHierarchy(node, label = 'AST') {
     const nodeType = node.type ? String(node.type) : label;
     const children = [];
     Object.entries(node).forEach(([key, value]) => {
-      if (key === 'type') return;
+      if (META_KEYS.has(key)) return;
       if (value === undefined) return;
       if (typeof value === 'object' && value !== null) {
         children.push(toHierarchy(value, key));
@@ -31,7 +55,13 @@ function toHierarchy(node, label = 'AST') {
         children.push({ name: `${key}: ${String(value)}` });
       }
     });
-    return { name: nodeType, children: children.length ? children : undefined };
+    return {
+      name: nodeType,
+      sem: semLabel(node.sem),
+      tooltip: semTooltip(node.sem),
+      error: Boolean(node.sem && node.sem.error),
+      children: children.length ? children : undefined,
+    };
   }
 
   return { name: `${label}: ${String(node)}` };
@@ -115,7 +145,8 @@ function renderAst(ast) {
 function actualizar(source) {
   const width = document.getElementById('tree').clientWidth;
   const height = document.getElementById('tree').clientHeight;
-  const treeLayout = d3.tree().nodeSize([24, 180]);
+  const annotatedView = treeData && currentView === 'annotated';
+  const treeLayout = d3.tree().nodeSize(annotatedView ? [40, 240] : [24, 180]);
 
   const nodes = root.descendants();
   const links = root.links();
@@ -136,7 +167,7 @@ function actualizar(source) {
   const node = g.selectAll('g.node').data(nodes, (d) => d.id || (d.id = ++nodeId));
 
   const nodeEnter = node.enter().append('g')
-    .attr('class', 'node')
+    .attr('class', (d) => (d.data.error ? 'node has-error' : 'node'))
     .attr('transform', () => `translate(${source.y0},${source.x0})`)
     .on('click', (_event, d) => {
       if (d.children) {
@@ -151,11 +182,23 @@ function actualizar(source) {
 
   nodeEnter.append('circle').attr('r', 6);
 
-  nodeEnter.append('text')
+  const label = nodeEnter.append('text')
     .attr('dy', '0.32em')
     .attr('x', (d) => (d.children || d._children ? -12 : 12))
-    .attr('text-anchor', (d) => (d.children || d._children ? 'end' : 'start'))
-    .text((d) => d.data.name);
+    .attr('text-anchor', (d) => (d.children || d._children ? 'end' : 'start'));
+
+  label.append('tspan').text((d) => d.data.name);
+  // Anotaciones semánticas debajo del nombre del nodo
+  label.filter((d) => d.data.sem)
+    .append('tspan')
+    .attr('class', 'sem')
+    .attr('x', (d) => (d.children || d._children ? -12 : 12))
+    .attr('dy', '1.2em')
+    .text((d) => d.data.sem);
+
+  nodeEnter.filter((d) => d.data.tooltip)
+    .append('title')
+    .text((d) => d.data.tooltip);
 
   const nodeUpdate = nodeEnter.merge(node);
 
@@ -199,8 +242,28 @@ window.addEventListener('resize', () => {
   }
 });
 
-window.electronAPI.onAstData((ast) => {
-  renderAst(ast);
+function showView(view) {
+  currentView = view;
+  document.querySelectorAll('#view-toggle button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === view);
+  });
+  renderAst(view === 'annotated' ? treeData.annotated : treeData.original);
+}
+
+// Acepta un AST (fase sintáctica) o { original, annotated } (fase semántica)
+window.electronAPI.onAstData((payload) => {
+  const toggle = document.getElementById('view-toggle');
+  if (payload && payload.annotated) {
+    treeData = payload;
+    toggle.classList.remove('hidden');
+    document.title = 'AST anotado — Análisis semántico';
+    showView(currentView);
+  } else {
+    treeData = null;
+    toggle.classList.add('hidden');
+    document.title = 'AST Viewer';
+    renderAst(payload);
+  }
 });
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -218,5 +281,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('zoom-reset').addEventListener('click', () => {
     fitToScreen(true);
+  });
+
+  document.getElementById('view-toggle').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn && treeData) showView(btn.dataset.view);
   });
 });

@@ -1,0 +1,18 @@
+main {
+  int x, y;
+  float f;
+  bool ok, ok;
+  int f;
+  ok = x > 3;
+  x = ok;
+  f = x;
+  y = f % 2;
+  ok = !x;
+  ok = x == ok;
+  if x + 1 then y = 1; end
+  while (ok && y) { int t; t = 1; };
+  t = 2;
+  do y++; until (y);
+  ok++;
+  cout 2 ^ 3 + 1.5;
+}

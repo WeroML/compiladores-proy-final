@@ -39,6 +39,33 @@ html, body {
   color: var(--text-dim);
 }
 
+.view-toggle {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.view-toggle.hidden { display: none; }
+
+.view-toggle button {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-base);
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.view-toggle button.active {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.node text .sem  { fill: #a6e3a1; font-size: 11px; }
+.node.has-error circle { fill: #f38ba8; stroke: #f38ba8; }
+.node.has-error text .sem { fill: #f38ba8; }
+
 .tree-canvas {
   width: 100%;
   height: calc(100% - 48px);

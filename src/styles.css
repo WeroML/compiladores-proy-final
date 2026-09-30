@@ -349,6 +349,102 @@ html, body {
   color: var(--text-dim);
 }
 
+/* ── Análisis semántico ── */
+.sem-attrs {
+  margin-left: 6px;
+  color: var(--green);
+  font-size: 11px;
+}
+
+.sem-attrs.sem-error { color: var(--red); }
+
+.sem-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.sem-status.ok  { color: var(--green); font-weight: 600; }
+.sem-status.bad { color: var(--red);   font-weight: 600; }
+.sem-count      { color: var(--text-dim); }
+.sem-spacer     { flex: 1; }
+
+.sem-btn {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.sem-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sem-warning {
+  margin-bottom: 8px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--yellow);
+  color: var(--yellow);
+}
+
+.sub-tab-bar {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sub-tab-btn {
+  padding: 4px 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.sub-tab-btn.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.sub-pane        { display: none; }
+.sub-pane.active { display: block; }
+
+.trace-action {
+  display: inline-block;
+  min-width: 88px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.trace-action.trace-insertar   { color: var(--green); }
+.trace-action.trace-buscar     { color: var(--accent-hover); }
+.trace-action.trace-heredar    { color: var(--mauve); }
+.trace-action.trace-sintetizar { color: var(--peach); }
+.trace-action.trace-conversion { color: var(--yellow); }
+.trace-action.trace-error      { color: var(--red); }
+
+.hash-chains {
+  margin-top: 12px;
+}
+
+.hash-title {
+  margin-bottom: 4px;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.hash-chain  { color: var(--text); }
+.hash-index  { color: var(--peach); }
+
 /* Tabla genérica para tokens / hash table */
 .result-table {
   width: 100%;

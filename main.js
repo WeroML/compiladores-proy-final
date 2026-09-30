@@ -245,17 +245,34 @@ compiler/<phase>.py  recibe el código por stdin
  Fases que se van a usar: lexico, sintactico, semantico, intermedio, hashtable
  */
 
- //Fases para correr el compilador (Por ahora solo léxico)
+ //Fases para correr el compilador
 ipcMain.handle('compiler:run-phase', async (_event, phase, code) => {
   const scriptMap = {
     lexico: 'lexer.py',
     sintactico: 'sintactico.py',
+    semantico: 'semantico.py',
+    hashtable: 'semantico.py',   // La tabla hash es la tabla de símbolos del semántico
   };
   return runPythonScript(scriptMap[phase] || `${phase}.py`, code);
 });
 
 ipcMain.on('ast:open', (_event, astData) => {
   openAstWindow(astData);
+});
+
+// Guarda los reportes de texto del análisis semántico (evidencias de la fase)
+ipcMain.handle('semantic:export', async (_event, reports) => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: 'Carpeta para guardar las evidencias del análisis semántico',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (canceled || filePaths.length === 0) return null;
+
+  const dir = filePaths[0];
+  Object.entries(reports || {}).forEach(([fileName, content]) => {
+    fs.writeFileSync(path.join(dir, path.basename(fileName)), `${content}\n`, 'utf-8');
+  });
+  return { dir, files: Object.keys(reports || {}) };
 });
 
 ipcMain.handle('compiler:execute', async (_event, code) => {
