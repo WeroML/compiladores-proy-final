@@ -431,6 +431,12 @@ html, body {
 .trace-action.trace-sintetizar { color: var(--peach); }
 .trace-action.trace-conversion { color: var(--yellow); }
 .trace-action.trace-error      { color: var(--red); }
+.trace-action.trace-evaluacion  { color: var(--text); }
+.trace-action.trace-asignar     { color: var(--green); }
+.trace-action.trace-condicion   { color: var(--mauve); }
+.trace-action.trace-leer,
+.trace-action.trace-mostrar     { color: var(--accent-hover); }
+.trace-action.trace-desconocido { color: var(--yellow); }
 
 .hash-chains {
   margin-top: 12px;

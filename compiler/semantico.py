@@ -5,11 +5,15 @@
 #   código fuente → lexer.analizar → sintactico.Parser → AST
 #   AST → copia profunda → recorrido semántico (reglas + atributos)
 #       → AST anotado + tabla de símbolos + errores semánticos
+#       → evaluación del árbol anotado (valores de variables y expresiones)
 #
 # Atributos utilizados:
 #   dtype  (heredado)    tipo de la declaración propagado a cada identificador declarado.
 #   tipo   (sintetizado) tipo de literales, identificadores y expresiones; sube de hijos a padres.
-#   val    (sintetizado) valor de expresiones constantes, sólo cuando se conoce en compilación.
+#   val    (sintetizado) valor de literales y expresiones. En la primera pasada sólo se
+#                        conoce el de las expresiones constantes; la segunda pasada
+#                        (evaluación) ejecuta el árbol anotado y obtiene el valor de
+#                        variables, asignaciones, ++/-- y condiciones.
 #
 # Salida (stdout): JSON con ast, annotatedAst, symbolTable, trace, errors, reports.
 # Uso por línea de comandos:
@@ -90,9 +94,11 @@ class Simbolo:
         self.columna = columna
         self.bucket = bucket
         self.activo = True          # False cuando su ámbito se cerró
+        self.valor = None           # valor final obtenido en la evaluación
 
     def agregar_linea(self, linea):
-        if linea is not None and linea not in self.lineas:
+        # Se registra cada aparición, aunque se repita en la misma línea
+        if linea is not None:
             self.lineas.append(linea)
 
     def to_json(self):
@@ -107,6 +113,7 @@ class Simbolo:
             "declLine": self.lineas[0],
             "declColumn": self.columna,
             "bucket": self.bucket,
+            "value": self.valor,
         }
 
 
@@ -235,10 +242,15 @@ class AnalizadorSemantico:
     def convertir(self, nodo, tipo, valor, destino):
         """Aplica la conversión implícita permitida int → float."""
         if tipo == INT and destino == FLOAT:
-            self.anotar(nodo, conversion="int → float")
-            self.registrar("CONVERSION", nodo,
-                           f"'{self.describir(nodo)}' se convierte de int a float")
-            return FLOAT, (float(valor) if valor is not None else None)
+            promovido = float(valor) if valor is not None else None
+            # El tipo y el valor del nodo quedan promovidos: int 4 → float 4.0;
+            # el atributo conversion conserva el tipo original.
+            self.anotar(nodo, tipo=FLOAT, conversion="int → float", val=promovido)
+            detalle = f"'{self.describir(nodo)}' se convierte de int a float"
+            if promovido is not None:
+                detalle += f" ({formatear_valor(valor)} → {formatear_valor(promovido)})"
+            self.registrar("CONVERSION", nodo, detalle)
+            return FLOAT, promovido
         return tipo, valor
 
     @staticmethod
@@ -479,6 +491,11 @@ class AnalizadorSemantico:
 
         literal = lexema_literal(nodo)
         if literal is not None:
+            if literal in ("true", "false"):
+                valor = literal == "true"
+                self.anotar(nodo, tipo=BOOL, val=valor,
+                            regla=f"bool.tipo = bool, bool.val = {literal}")
+                return BOOL, valor
             if "." in literal:
                 resultado, valor = FLOAT, float(literal)
             else:
@@ -642,6 +659,300 @@ class AnalizadorSemantico:
 
 
 # ════════════════════════════════════════════
+# EVALUACIÓN DEL ÁRBOL ANOTADO
+# ════════════════════════════════════════════
+
+class Evaluador:
+    """Segunda pasada: ejecuta el árbol anotado para obtener el atributo val
+    de variables, asignaciones, ++/--, salidas y condiciones.
+
+    Usa los atributos de la primera pasada (tipo, loc, conversion) y guarda el
+    valor actual de cada variable por su dirección (loc) de la tabla de
+    símbolos. Sigue el flujo del programa: en un if sólo se ejecuta la rama
+    elegida y los ciclos se repiten mientras su condición lo indique.
+
+    Cuando un valor no puede conocerse (cin, una condición que depende de él o
+    un ciclo que supera el límite de iteraciones) las variables afectadas
+    quedan como desconocidas en lugar de forzar un valor."""
+
+    LIMITE_ITERACIONES = 1000
+
+    def __init__(self, analizador):
+        self.analizador = analizador
+        self.tabla = analizador.tabla
+        self.valores = {}           # loc → valor actual
+
+    # ──── Utilidades ────
+
+    def registrar(self, accion, nodo, detalle):
+        self.analizador.registrar(accion, nodo, detalle)
+
+    @staticmethod
+    def sem(nodo):
+        return nodo.get("sem", {}) if isinstance(nodo, dict) else {}
+
+    def anotar_valor(self, nodo, valor):
+        """El val anotado es el de la última ejecución del nodo."""
+        if not isinstance(nodo, dict):
+            return
+        sem = nodo.setdefault("sem", {})
+        if valor is None:
+            sem.pop("val", None)
+        else:
+            sem["val"] = valor
+
+    def simbolo(self, nodo):
+        loc = self.sem(nodo).get("loc")
+        if loc is None or loc >= len(self.tabla.orden):
+            return None
+        return self.tabla.orden[loc]
+
+    @staticmethod
+    def texto(valor):
+        return "desconocido" if valor is None else formatear_valor(valor)
+
+    # ──── Punto de entrada ────
+
+    def ejecutar(self, arbol):
+        if not isinstance(arbol, dict):
+            return
+        self.registrar("EVALUACION", arbol,
+                       "Inicia la evaluación del árbol anotado (ejecución de las sentencias)")
+        self.lista(arbol.get("body"))
+        for simbolo in self.tabla.orden:
+            simbolo.valor = self.valores.get(simbolo.loc)
+        self.registrar("EVALUACION", arbol, "Termina la evaluación; valores finales en la tabla de símbolos")
+
+    # ════════════════════════════════════════════
+    # SENTENCIAS
+    # ════════════════════════════════════════════
+
+    def lista(self, nodos):
+        for nodo in nodos or []:
+            self.sentencia(nodo)
+
+    def sentencia(self, nodo):
+        if not isinstance(nodo, dict):
+            return
+        manejador = {
+            "declaracion": self.declaracion,
+            "=": self.asignacion,
+            "++": self.incremento,
+            "--": self.incremento,
+            "cin": self.sent_in,
+            "cout": self.sent_out,
+            "if": self.seleccion,
+            "while": self.iteracion,
+            "do-while": self.repeticion,
+            "do-until": self.repeticion,
+            "bloque": lambda n: self.lista(n.get("body")),
+            "switch": self.sentencia_switch,
+        }.get(nodo.get("type", ""))
+        if manejador:
+            manejador(nodo)
+
+    def declaracion(self, nodo):
+        # Una variable declarada no tiene valor hasta que se le asigna uno
+        for hijo in nodo.get("children", []):
+            simbolo = self.simbolo(hijo)
+            if simbolo is not None:
+                self.valores[simbolo.loc] = None
+
+    def asignacion(self, nodo):
+        izquierdo, derecho = nodo.get("left"), nodo.get("right")
+        simbolo = self.simbolo(izquierdo)
+        if derecho is None or simbolo is None or self.sem(nodo).get("tipo") == ERROR:
+            self.registrar("OMITIR", nodo,
+                           f"Asignación a '{nombre_identificador(izquierdo)}' no se ejecuta (tiene un error semántico)")
+            return
+        valor = self.expresion(derecho)
+        if valor is not None and simbolo.tipo == FLOAT and not isinstance(valor, float):
+            valor = float(valor)
+        self.valores[simbolo.loc] = valor
+        self.anotar_valor(nodo, valor)
+        self.anotar_valor(izquierdo, valor)
+        self.registrar("ASIGNAR", nodo, f"{simbolo.nombre} ← {self.texto(valor)}")
+
+    def incremento(self, nodo):
+        argumento = nodo.get("argument")
+        simbolo = self.simbolo(argumento)
+        if simbolo is None or self.sem(nodo).get("tipo") == ERROR:
+            return
+        anterior = self.valores.get(simbolo.loc)
+        valor = None
+        if anterior is not None:
+            valor = anterior + 1 if nodo.get("type") == "++" else anterior - 1
+            if isinstance(valor, float):
+                valor = round(valor, 6)
+        self.valores[simbolo.loc] = valor
+        self.anotar_valor(nodo, valor)
+        self.anotar_valor(argumento, valor)
+        if anterior is None:
+            detalle = f"{simbolo.nombre}{nodo.get('type')}: {simbolo.nombre} no tiene un valor conocido"
+        else:
+            detalle = f"{simbolo.nombre}{nodo.get('type')}: {self.texto(anterior)} → {self.texto(valor)}"
+        self.registrar("ASIGNAR", nodo, detalle)
+
+    def sent_in(self, nodo):
+        identificador = nodo.get("identifier")
+        simbolo = self.simbolo(identificador)
+        if simbolo is None:
+            return
+        self.valores[simbolo.loc] = None
+        self.anotar_valor(identificador, None)
+        self.analizador.anotar(nodo, entrada="valor leído en ejecución")
+        self.registrar("LEER", nodo, f"cin {simbolo.nombre}: el valor se conoce hasta la ejecución")
+
+    def sent_out(self, nodo):
+        valor = self.expresion(nodo.get("expression"))
+        self.anotar_valor(nodo, valor)
+        self.registrar("MOSTRAR", nodo, f"cout → {self.texto(valor)}")
+
+    def condicion(self, expresion, nodo, construccion):
+        valor = self.expresion(expresion)
+        self.registrar("CONDICION", nodo, f"Condición de {construccion} = {self.texto(valor)}")
+        return valor
+
+    def seleccion(self, nodo):
+        valor = self.condicion(nodo.get("test"), nodo, "if")
+        if valor is True:
+            self.analizador.anotar(nodo, rama="then")
+            self.lista(nodo.get("consequent"))
+        elif valor is False:
+            self.analizador.anotar(nodo, rama="else")
+            self.lista(nodo.get("alternate"))
+        else:
+            # Condición desconocida: se ejecutan ambas ramas y sólo se
+            # conservan los valores en los que coinciden.
+            self.analizador.anotar(nodo, rama="ambas (condición desconocida)")
+            inicio = dict(self.valores)
+            self.lista(nodo.get("consequent"))
+            rama_then = self.valores
+            self.valores = dict(inicio)
+            self.lista(nodo.get("alternate"))
+            for loc in set(rama_then) | set(self.valores):
+                if rama_then.get(loc) != self.valores.get(loc):
+                    self.valores[loc] = None
+
+    def iteracion(self, nodo):
+        iteraciones = 0
+        while True:
+            valor = self.condicion(nodo.get("test"), nodo, "while")
+            if valor is False:
+                break
+            if valor is None or iteraciones >= self.LIMITE_ITERACIONES:
+                self.desconocer(nodo, "while")
+                break
+            self.lista(nodo.get("body"))
+            iteraciones += 1
+        self.analizador.anotar(nodo, iteraciones=iteraciones)
+
+    def repeticion(self, nodo):
+        cond = nodo.get("Cond. de término") or {}
+        until = nodo.get("type") == "do-until"
+        iteraciones = 0
+        while True:
+            self.lista(nodo.get("body"))
+            iteraciones += 1
+            valor = self.condicion(cond.get("expresion"), cond, nodo.get("type"))
+            if valor is None or iteraciones >= self.LIMITE_ITERACIONES:
+                self.desconocer(nodo, nodo.get("type"))
+                break
+            # do-while repite mientras sea verdadera; do-until hasta que lo sea
+            if valor == until:
+                break
+        self.analizador.anotar(nodo, iteraciones=iteraciones)
+
+    def sentencia_switch(self, nodo):
+        valor = self.expresion(nodo.get("discriminant"))
+        if valor is None:
+            self.desconocer(nodo, "switch")
+            return
+        casos = nodo.get("cases", [])
+        elegido = next((c for c in casos if c.get("test") is not None
+                        and self.sem(c).get("val") == valor), None)
+        if elegido is None:
+            elegido = next((c for c in casos if c.get("type") == "default"), None)
+        if elegido is not None:
+            self.registrar("CONDICION", nodo, f"switch ({formatear_valor(valor)}) → {elegido.get('type')}")
+            self.lista(elegido.get("consequent"))
+
+    def desconocer(self, nodo, construccion):
+        """Las variables modificadas dentro de una construcción cuyo número de
+        ejecuciones no puede determinarse quedan con valor desconocido."""
+        afectadas = []
+
+        def recorrer(n):
+            if isinstance(n, list):
+                for h in n:
+                    recorrer(h)
+            elif isinstance(n, dict):
+                objetivo = {"=": "left", "++": "argument", "--": "argument",
+                            "cin": "identifier"}.get(n.get("type"))
+                simbolo = self.simbolo(n.get(objetivo)) if objetivo else None
+                if simbolo is not None:
+                    self.valores[simbolo.loc] = None
+                    afectadas.append(simbolo.nombre)
+                for k, v in n.items():
+                    if k != "sem":
+                        recorrer(v)
+
+        recorrer(nodo)
+        if afectadas:
+            self.registrar("DESCONOCIDO", nodo,
+                           f"No se puede determinar cuántas veces se ejecuta el {construccion}: "
+                           f"{', '.join(dict.fromkeys(afectadas))} queda(n) con valor desconocido")
+
+    # ════════════════════════════════════════════
+    # EXPRESIONES — devuelven el valor y lo anotan en el nodo
+    # ════════════════════════════════════════════
+
+    def expresion(self, nodo):
+        if not isinstance(nodo, dict):
+            return None
+        sem = self.sem(nodo)
+        if sem.get("tipo") == ERROR:
+            return None
+
+        if lexema_literal(nodo) is not None:
+            return sem.get("val")
+
+        if nombre_identificador(nodo) is not None:
+            simbolo = self.simbolo(nodo)
+            valor = self.valores.get(simbolo.loc) if simbolo is not None else None
+            return self.promover(nodo, valor)
+
+        if nodo.get("type") == "!":
+            valor = self.expresion(nodo.get("argument"))
+            valor = (not valor) if valor is not None else None
+            self.anotar_valor(nodo, valor)
+            return valor
+
+        if "left" in nodo and "right" in nodo:
+            op = nodo.get("type")
+            izq = self.expresion(nodo.get("left"))
+            der = self.expresion(nodo.get("right"))
+            if op == "&&" and False in (izq, der):
+                valor = False
+            elif op == "||" and True in (izq, der):
+                valor = True
+            else:
+                # Un nodo promovido se calcula con su tipo original (int) y
+                # después se convierte, p. ej. 1/3 es división entera.
+                tipo = INT if sem.get("conversion") else sem.get("tipo")
+                valor = AnalizadorSemantico.evaluar(op, izq, der, tipo if tipo in NUMERICOS else BOOL)
+            return self.promover(nodo, valor)
+
+        return None
+
+    def promover(self, nodo, valor):
+        if valor is not None and self.sem(nodo).get("conversion") and not isinstance(valor, bool):
+            valor = float(valor)
+        self.anotar_valor(nodo, valor)
+        return valor
+
+
+# ════════════════════════════════════════════
 # REPORTES DE TEXTO (evidencias de la fase)
 # ════════════════════════════════════════════
 
@@ -650,7 +961,7 @@ CLAVES_OCULTAS = {"type", "line", "column", "sem"}
 
 def formatear_sem(sem):
     orden = ["tipo", "dtype", "val", "conversion", "ambito", "loc", "offset",
-             "verificacion", "error", "variables", "errores"]
+             "verificacion", "rama", "iteraciones", "entrada", "error", "variables", "errores"]
     partes = []
     for clave in orden:
         if clave in sem:
@@ -700,11 +1011,13 @@ def arbol_texto(nodo, anotado=False):
 
 
 def tabla_texto(tabla):
-    encabezado = f"{'#':>3}  {'Nombre':<14}{'Tipo':<7}{'Ámbito':<22}{'Loc':>4}{'Offset':>8}{'Bucket':>8}  Líneas"
-    filas = [encabezado, "-" * len(encabezado)]
+    encabezado = (f"{'#':>3}  {'Nombre':<14}{'Tipo':<7}{'Ámbito':<22}{'Loc':>4}{'Offset':>8}"
+                  f"{'Bucket':>8}  {'Valor':<12}Líneas")
+    filas = [encabezado, "-" * (len(encabezado) + 20)]
     for i, s in enumerate(tabla["symbols"], 1):
+        valor = "—" if s["value"] is None else formatear_valor(s["value"])
         filas.append(f"{i:>3}  {s['name']:<14}{s['type']:<7}{s['scope']:<22}{s['loc']:>4}"
-                     f"{s['offset']:>8}{s['bucket']:>8}  {', '.join(map(str, s['lines']))}")
+                     f"{s['offset']:>8}{s['bucket']:>8}  {valor:<12}{', '.join(map(str, s['lines']))}")
     filas.append("")
     filas.append(f"Tabla hash de {tabla['size']} posiciones (encadenamiento). Buckets ocupados:")
     for b in tabla["buckets"]:
@@ -747,6 +1060,7 @@ def analizar_fuente(codigo):
 
     analizador = AnalizadorSemantico()
     anotado = analizador.analizar(ast)
+    Evaluador(analizador).ejecutar(anotado)
     tabla = analizador.tabla.to_json()
 
     errores_lexicos = resultado_lexico.get("errors", [])

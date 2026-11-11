@@ -45,7 +45,7 @@ function registerCompilerLanguage() {
       root: [
         [/\/\*/, 'comment.block', '@comment'],
         [/\/\/.*$/, 'comment.line'],
-        [/\b(?:if|then|else|end|do|while|until|switch|case|default|int|float|bool|main|cin|cout)\b/, 'keyword.reserved'],
+        [/\b(?:if|then|else|end|do|while|until|switch|case|default|int|float|bool|main|cin|cout|true|false)\b/, 'keyword.reserved'],
         [/\b\d+\.\d+\b/, 'number.real'],
         [/\b\d+\b/, 'number.integer'],
         [/\+\+/, 'operator.arithmetic'],
@@ -446,7 +446,16 @@ function renderAstNode(node, label, annotated = false) {
 
 /* -- Análisis semántico -- */
 
-const SEM_KEY_ORDER = ['tipo', 'dtype', 'val', 'conversion', 'ambito', 'loc', 'offset', 'verificacion', 'error'];
+const SEM_KEY_ORDER = ['tipo', 'dtype', 'val', 'conversion', 'ambito', 'loc', 'offset',
+  'verificacion', 'rama', 'iteraciones', 'entrada', 'error'];
+
+// JSON convierte 4.0 en 4; los valores float se muestran siempre con decimal
+function formatValue(value, type) {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  if (type === 'float' && Number.isInteger(value)) return value.toFixed(1);
+  return String(value);
+}
 
 function formatSemValue(value) {
   if (typeof value === 'boolean') return value ? 'true' : 'false';
@@ -456,7 +465,7 @@ function formatSemValue(value) {
 function formatSem(sem) {
   const parts = SEM_KEY_ORDER
     .filter((key) => sem[key] !== undefined && sem[key] !== null)
-    .map((key) => `${key}: ${formatSemValue(sem[key])}`);
+    .map((key) => `${key}: ${key === 'val' ? formatValue(sem.val, sem.tipo) : formatSemValue(sem[key])}`);
   return parts.length ? `⟨${parts.join(', ')}⟩` : '';
 }
 
@@ -523,7 +532,7 @@ function buildSymbolTable(table) {
   let html = `<table class="result-table">
     <thead><tr>
       <th>#</th><th>Nombre</th><th>Tipo</th><th>Ámbito</th><th>Dirección</th>
-      <th>Desplaz.</th><th>Tamaño</th><th>Líneas</th>
+      <th>Desplaz.</th><th>Tamaño</th><th>Valor</th><th>Líneas</th>
     </tr></thead><tbody>`;
   symbols.forEach((s, i) => {
     html += `<tr>
@@ -534,6 +543,7 @@ function buildSymbolTable(table) {
       <td>${s.loc}</td>
       <td>${s.offset}</td>
       <td>${s.size} B</td>
+      <td>${escapeHtml(formatValue(s.value, s.type))}</td>
       <td>${escapeHtml(s.lines.join(', '))}</td>
     </tr>`;
   });
@@ -563,7 +573,7 @@ function buildHashTableView(table) {
 
   let html = `<table class="result-table">
     <thead><tr>
-      <th>Bucket</th><th>Nombre</th><th>Tipo</th><th>Ámbito</th><th>Dirección</th><th>Líneas</th>
+      <th>Bucket</th><th>Nombre</th><th>Tipo</th><th>Ámbito</th><th>Dirección</th><th>Valor</th><th>Líneas</th>
     </tr></thead><tbody>`;
   [...table.symbols].sort((a, b) => a.bucket - b.bucket).forEach((s) => {
     html += `<tr>
@@ -572,6 +582,7 @@ function buildHashTableView(table) {
       <td>${escapeHtml(s.type)}</td>
       <td>${escapeHtml(s.scope)}</td>
       <td>${s.loc}</td>
+      <td>${escapeHtml(formatValue(s.value, s.type))}</td>
       <td>${escapeHtml(s.lines.join(', '))}</td>
     </tr>`;
   });

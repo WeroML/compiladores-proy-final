@@ -19,7 +19,7 @@
 #   expresion_simple → termino (suma_op termino)*
 #   termino → factor (mult_op factor)*
 #   factor → componente (pot_op componente)*
-#   componente → ( expresion ) | numero | id | '!' componente
+#   componente → ( expresion ) | numero | true | false | id | '!' componente
 
 import json
 import sys
@@ -747,7 +747,7 @@ class Parser:
             }
         return izq
 
-    # componente → ( expresion ) | numero | id | '!' componente
+    # componente → ( expresion ) | numero | true | false | id | '!' componente
     def componente(self):
         tok = self.token_actual()
 
@@ -777,6 +777,11 @@ class Parser:
 
         # ── MODIFICACIÓN 3b: número real — nodo hoja simplificado ──
         if self.coincide("REAL"):
+            lit = self.avanzar()
+            return {"type": f"Literal: {lit.lexeme}", **self.pos(lit)}
+
+        # Literal booleano: true | false
+        if self.coincide("PALABRA_RESERVADA", "true") or self.coincide("PALABRA_RESERVADA", "false"):
             lit = self.avanzar()
             return {"type": f"Literal: {lit.lexeme}", **self.pos(lit)}
 

@@ -11,23 +11,27 @@ let currentView = 'annotated';
 
 // Claves de metadatos que no forman parte de la estructura del árbol
 const META_KEYS = new Set(['type', 'line', 'column', 'sem']);
-const SEM_KEYS = ['tipo', 'dtype', 'val', 'conversion', 'error'];
+const SEM_KEYS = ['tipo', 'dtype', 'val', 'conversion', 'rama', 'iteraciones', 'error'];
+
+// JSON convierte 4.0 en 4; los valores float se muestran siempre con decimal
+function formatValue(value, type) {
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  if (type === 'float' && Number.isInteger(value)) return value.toFixed(1);
+  return value;
+}
 
 function semLabel(sem) {
   if (!sem) return '';
   const parts = SEM_KEYS
     .filter((key) => sem[key] !== undefined && sem[key] !== null)
-    .map((key) => {
-      const value = typeof sem[key] === 'boolean' ? (sem[key] ? 'true' : 'false') : sem[key];
-      return `${key}: ${value}`;
-    });
+    .map((key) => `${key}: ${formatValue(sem[key], key === 'val' ? sem.tipo : null)}`);
   return parts.length ? `⟨${parts.join(', ')}⟩` : '';
 }
 
 function semTooltip(sem) {
   if (!sem) return '';
   return Object.entries(sem)
-    .map(([key, value]) => `${key}: ${value}`)
+    .map(([key, value]) => `${key}: ${formatValue(value, key === 'val' ? sem.tipo : null)}`)
     .join('\n');
 }
 

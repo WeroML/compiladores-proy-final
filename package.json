@@ -1,7 +1,7 @@
 {
   "name": "ide-compiladores",
   "version": "1.0.0",
-  "description": "IDE para la materia de Compiladores I",
+  "description": "IDE para la materia de Compiladores",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
