@@ -122,7 +122,7 @@
         </svg>
         <span>Hash Table</span>
       </button>
-      <button class="toolbar-btn" data-action="phase-intermedio" title="Código Intermedio (F8)">
+      <button class="toolbar-btn" data-action="phase-intermedio" title="Código Intermedio: generar código TM (.tm) y de tres direcciones (.ci) (F8)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline points="16 18 22 12 16 6"/>
           <polyline points="8 6 2 12 8 18"/>
@@ -135,7 +135,7 @@
 
     <!-- Botón ejecutar -->
     <div class="toolbar-group">
-      <button class="toolbar-btn btn-run" data-action="execute" title="Ejecutar (F10)">
+      <button class="toolbar-btn btn-run" data-action="execute" title="Compilar y ejecutar en la máquina TM (F10)">
         <svg viewBox="0 0 24 24" fill="currentColor">
           <polygon points="5 3 19 12 5 21 5 3"/>
         </svg>
@@ -179,7 +179,7 @@
         <button class="tab-btn" data-tab="tab-sintactico">Sintáctico</button>
         <button class="tab-btn" data-tab="tab-semantico">Semántico</button>
         <button class="tab-btn" data-tab="tab-hashtable">Hash Table</button>
-        <button class="tab-btn" data-tab="tab-intermedio">Cód. Intermedio</button>
+        <button class="tab-btn" data-tab="tab-intermedio">Código Intermedio</button>
       </div>
       <div class="tab-content-area" id="right-content">
         <!-- Léxico -->
@@ -230,7 +230,7 @@
               <polyline points="16 18 22 12 16 6"/>
               <polyline points="8 6 2 12 8 18"/>
             </svg>
-            <span>Ejecuta la generación de código intermedio</span>
+            <span>Compila (F8) para generar el código TM y el código de tres direcciones</span>
           </div>
         </div>
       </div>
@@ -249,7 +249,7 @@
         <button class="tab-btn" data-tab="tab-err-semantico">
           Errores Semánticos <span class="tab-badge hidden" id="badge-err-semantico">0</span>
         </button>
-        <button class="tab-btn" data-tab="tab-resultados">Resultados</button>
+        <button class="tab-btn" data-tab="tab-resultados">Resultados (TM)</button>
       </div>
       <div class="tab-content-area" id="bottom-content">
         <div class="tab-pane active" id="tab-err-lexico">

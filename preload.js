@@ -16,7 +16,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   /* -- Compilador -- */
   runPhase:     (phase, code) => ipcRenderer.invoke('compiler:run-phase', phase, code),
-  runExecute:   (code)        => ipcRenderer.invoke('compiler:execute', code),
+  compile:      (code)        => ipcRenderer.invoke('compiler:compile', code),
+
+  /* -- Simulador TM -- */
+  runTM:        (tmPath, dataCells) => ipcRenderer.invoke('tm:run', tmPath, dataCells),
+  sendTMInput:  (text)        => ipcRenderer.send('tm:input', text),
+  stopTM:       ()            => ipcRenderer.send('tm:stop'),
+  onTMEvent:    (callback)    => ipcRenderer.on('tm:event', (_event, data) => callback(data)),
 
   /* -- AST -- */
   openAstWindow: (astData) => ipcRenderer.send('ast:open', astData),

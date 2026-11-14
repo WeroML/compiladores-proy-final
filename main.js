@@ -12,6 +12,7 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
 const path  = require('path');          // Rutas multiplataforma
 const fs    = require('fs');
+const os    = require('os');
 const { spawn } = require('child_process');
 
 /* --Estado global-- */
@@ -19,6 +20,7 @@ let mainWindow   = null;
 let astWindow    = null;
 let lastAstData  = null;
 let currentFile  = null;               // Ruta del archivo abierto
+let tmProcess    = null;               // Proceso del simulador TM en ejecución
 
 /* -- Utilidades -- */
 
@@ -275,15 +277,93 @@ ipcMain.handle('semantic:export', async (_event, reports) => {
   return { dir, files: Object.keys(reports || {}) };
 });
 
-ipcMain.handle('compiler:execute', async (_event, code) => {
-  return runPythonScript('execute.py', code);
+/* -- Generación de código (.ci y .tm) -- */
+
+/*
+ Ruta base de las salidas: igual que en el compilador de referencia, el .ci y
+ el .tm se escriben junto al archivo fuente con el mismo nombre base. Si el
+ programa aún no se ha guardado se usa una carpeta temporal del sistema.
+ */
+function outputBase() {
+  if (currentFile) {
+    const parsed = path.parse(currentFile);
+    return path.join(parsed.dir, parsed.name);
+  }
+  const dir = path.join(os.tmpdir(), 'ide-compiladores');
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, 'sin_titulo');
+}
+
+// compilar.py corre todas las fases y sólo genera .ci/.tm si no hubo errores
+ipcMain.handle('compiler:compile', async (_event, code) => {
+  return runPythonScript('compilar.py', code, ['--salida', outputBase()]);
+});
+
+/* -- Simulador TM -- */
+
+function stopTM() {
+  if (tmProcess) {
+    tmProcess.removeAllListeners();
+    tmProcess.kill();
+    tmProcess = null;
+  }
+}
+
+function sendTMEvent(event) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('tm:event', event);
+}
+
+// Carga el .tm generado en el simulador (tm.py --ide) y reenvía sus eventos
+ipcMain.handle('tm:run', async (_event, tmPath, dataCells) => {
+  stopTM();
+  if (!tmPath || !fs.existsSync(tmPath)) {
+    return { ok: false, message: `No existe el archivo TM: ${tmPath}` };
+  }
+  const args = [path.join(compilerDir(), 'tm.py'), '--ide', tmPath, '--datos', String(dataCells || 32)];
+  const child = spawn(getPythonCommand(), args, { cwd: compilerDir() });
+  tmProcess = child;
+
+  let buffer = '';
+  child.stdout.on('data', (data) => {
+    buffer += data.toString();
+    let index;
+    while ((index = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, index).trim();
+      buffer = buffer.slice(index + 1);
+      if (!line) continue;
+      try {
+        sendTMEvent(JSON.parse(line));
+      } catch {
+        sendTMEvent({ type: 'raw', text: line });
+      }
+    }
+  });
+  child.stderr.on('data', (data) => sendTMEvent({ type: 'error', message: data.toString() }));
+  child.on('close', (exitCode) => {
+    if (tmProcess === child) tmProcess = null;
+    sendTMEvent({ type: 'exit', exitCode });
+  });
+  child.on('error', (err) => sendTMEvent({ type: 'error', message: `Error al ejecutar Python: ${err.message}` }));
+  return { ok: true };
+});
+
+// Dato que el usuario escribe cuando la instrucción IN lo solicita
+ipcMain.on('tm:input', (_event, text) => {
+  if (tmProcess) tmProcess.stdin.write(`${text}\n`);
+});
+
+ipcMain.on('tm:stop', () => {
+  if (tmProcess) {
+    stopTM();
+    sendTMEvent({ type: 'stopped' });
+  }
 });
 
 /*
  Ejecuta un script Python pasando `code` por stdin.
  Retorna { stdout, stderr, exitCode }.
  */
-function runPythonScript(scriptName, code) {
+function runPythonScript(scriptName, code, args = []) {
   return new Promise((resolve) => {
     const python     = getPythonCommand();
     const scriptPath = path.join(compilerDir(), scriptName);
@@ -298,7 +378,7 @@ function runPythonScript(scriptName, code) {
       return;
     }
 
-    const child = spawn(python, [scriptPath], {
+    const child = spawn(python, [scriptPath, ...args], {
       cwd: compilerDir(),
     });
 
@@ -336,6 +416,8 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+
+app.on('before-quit', stopTM);
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

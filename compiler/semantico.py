@@ -1043,12 +1043,14 @@ def recorrido_texto(recorrido):
 # ENTRADA / SALIDA
 # ════════════════════════════════════════════
 
-def analizar_fuente(codigo):
+def ejecutar_fases(codigo):
+    """Corre las fases léxica, sintáctica y semántica. Devuelve los objetos
+    internos (árbol anotado y tabla de símbolos) que necesita la generación
+    de código, además de los errores de cada fase."""
     resultado_lexico = lexer_module.analizar(codigo)
-    tokens_raw = resultado_lexico.get("tokens", [])
     tokens = [
         sintactico_module.Token(t.get("type"), t.get("lexeme"), t.get("line"), t.get("column"))
-        for t in tokens_raw
+        for t in resultado_lexico.get("tokens", [])
     ]
     tokens.append(sintactico_module.Token(
         "EOF", "",
@@ -1061,10 +1063,22 @@ def analizar_fuente(codigo):
     analizador = AnalizadorSemantico()
     anotado = analizador.analizar(ast)
     Evaluador(analizador).ejecutar(anotado)
+    return {
+        "ast": ast,
+        "annotatedAst": anotado,
+        "analizador": analizador,
+        "lexErrors": resultado_lexico.get("errors", []),
+        "syntaxErrors": parser.errores,
+    }
+
+
+def analizar_fuente(codigo):
+    fases = ejecutar_fases(codigo)
+    ast, anotado, analizador = fases["ast"], fases["annotatedAst"], fases["analizador"]
     tabla = analizador.tabla.to_json()
 
-    errores_lexicos = resultado_lexico.get("errors", [])
-    errores_sintacticos = parser.errores
+    errores_lexicos = fases["lexErrors"]
+    errores_sintacticos = fases["syntaxErrors"]
 
     return {
         "ast": ast,

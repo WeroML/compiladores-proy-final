@@ -16,6 +16,9 @@ let isModified   = false;
 let currentFileName = 'Sin título';
 let lastAst = null;
 let lastSemantic = null;   // Último resultado del análisis semántico
+let lastCompile = null;    // Última compilación correcta (código .tm y .ci)
+let lastCompiledSource = null;
+let tmRunning = false;
 
 /* -- Referencias DOM -- */
 const $ = (sel) => document.querySelector(sel);
@@ -120,6 +123,7 @@ function initMonaco() {
 
   // Detectar modificaciones
   editor.onDidChangeModelContent(() => {
+    updateStaleBanner();
     if (!isModified) {
       isModified = true;
       modifiedDot.classList.add('visible');
@@ -239,7 +243,6 @@ const PHASE_MAP = {
   'lexico':     { rightTab: 'tab-lexico',     errorTab: 'tab-err-lexico',     badge: 'badge-err-lexico'     },
   'sintactico': { rightTab: 'tab-sintactico',  errorTab: 'tab-err-sintactico', badge: 'badge-err-sintactico' },
   'semantico':  { rightTab: 'tab-semantico',   errorTab: 'tab-err-semantico',  badge: 'badge-err-semantico'  },
-  'intermedio': { rightTab: 'tab-intermedio',   errorTab: null,                 badge: null                   },
   'hashtable':  { rightTab: 'tab-hashtable',    errorTab: null,                 badge: null                   },
 };
 
@@ -301,27 +304,328 @@ async function runPhase(phase, openWindow = false) {
   activateTab('right-tabs', map.rightTab);
 }
 
-// Función para ejecutar el código (fase "execute")
-async function runExecute() {
+/* -- Generación de código (.tm y .ci) -- */
+
+// Compila el contenido actual del editor. Sólo si no hay errores se generan
+// los archivos .ci y .tm; en caso contrario no se muestra ningún código previo.
+async function compileProgram() {
   const code = editor.getValue();
   if (!code.trim()) {
     setStatus('Editor vacío', 'var(--yellow)');
-    return;
+    return null;
   }
 
   setStatusCompiling();
-  const result = await window.electronAPI.runExecute(code);
-
-  const pane = document.getElementById('tab-resultados');
-  if (result.exitCode === 0) {
-    pane.innerHTML = `<pre style="white-space:pre-wrap;margin:0;color:var(--green);">${escapeHtml(result.stdout || 'Ejecución completada sin salida.')}</pre>`;
-    setStatus('Ejecución exitosa');
-  } else {
-    pane.innerHTML = `<pre style="white-space:pre-wrap;margin:0;color:var(--red);">${escapeHtml(result.stderr || 'Error durante la ejecución.')}</pre>`;
-    setStatus('Error en ejecución', 'var(--red)');
+  const result = await window.electronAPI.compile(code);
+  let data = null;
+  try {
+    data = JSON.parse(result.stdout);
+  } catch {
+    lastCompile = null;
+    lastCompiledSource = null;
+    populateRightPanelRaw('tab-intermedio', result.stderr || result.stdout || 'Error desconocido al compilar');
+    setStatus('Error en compilación', 'var(--red)');
+    return null;
   }
 
+  populateErrorPanel('tab-err-lexico', 'badge-err-lexico', data.lexErrors || []);
+  populateErrorPanel('tab-err-sintactico', 'badge-err-sintactico', data.syntaxErrors || []);
+  populateErrorPanel('tab-err-semantico', 'badge-err-semantico', data.semanticErrors || []);
+
+  if (data.ok) {
+    lastCompile = data;
+    lastCompiledSource = code;
+    setStatus(`Código TM generado: ${data.instructions.length} instrucciones`);
+  } else {
+    lastCompile = null;
+    lastCompiledSource = null;
+    setStatus('No se generó código: hay errores', 'var(--red)');
+  }
+  renderCodePane(data);
+  return data;
+}
+
+const STAGE_NAMES = {
+  lexico: 'léxicos', sintactico: 'sintácticos', semantico: 'semánticos', generacion: 'de generación de código',
+};
+
+function renderCodePane(data) {
+  const pane = document.getElementById('tab-intermedio');
+
+  if (!data.ok) {
+    const errores = [...(data.lexErrors || []), ...(data.syntaxErrors || []),
+      ...(data.semanticErrors || []), ...(data.generationErrors || [])];
+    pane.innerHTML = `
+      <div class="code-error">
+        <div class="code-error-title">✕ No se generó código TM</div>
+        <div>El programa tiene errores ${STAGE_NAMES[data.stage] || ''}. El código intermedio y el código TM
+        sólo se generan a partir de un árbol validado sin errores; corrígelos y vuelve a compilar.</div>
+        <ul>${errores.slice(0, 12).map((e) => `<li>${e.line ? `<b>Ln ${e.line}${e.column ? `, Col ${e.column}` : ''}</b> · ` : ''}${escapeHtml(e.message || '')}</li>`).join('')}</ul>
+      </div>`;
+    return;
+  }
+
+  pane.innerHTML = `
+    <div class="code-header">
+      <span class="code-title">Código Intermedio · código TM generado</span>
+      <span class="code-meta">${data.instructions.length} instrucciones</span>
+      <span class="sem-spacer"></span>
+      <button class="sem-btn" data-code-action="run" title="Compilar el fuente actual y ejecutarlo en la TM (F10)">▶ Ejecutar en TM</button>
+    </div>
+    <div class="code-path" title="${escapeHtml(data.tmPath)}">${escapeHtml(data.tmPath)}</div>
+    <div class="sem-warning hidden" id="code-stale">El código fuente cambió después de esta compilación. Este código ya no corresponde al editor: vuelve a compilar (F8) o ejecuta (F10), que recompila automáticamente.</div>
+    <div class="sub-tab-bar">
+      <button class="sub-tab-btn active" data-sub="code-tm">Código TM (.tm)</button>
+      <button class="sub-tab-btn" data-sub="code-ci">Código intermedio de tres direcciones (.ci)</button>
+    </div>
+    <div class="sub-pane active" data-pane="code-tm">
+      <label class="code-sort"><input type="checkbox" id="code-sort"> Ordenar por dirección (sin comentarios)</label>
+      <div id="code-tm-table">${buildTMTable(data, false)}</div>
+    </div>
+    <div class="sub-pane" data-pane="code-ci">
+      <div class="code-path">${escapeHtml(data.ciPath)}</div>
+      ${buildCITable(data.ci)}
+    </div>`;
+  updateStaleBanner();
+}
+
+const TM_LINE = /^\s*(\d+):\s+(\w+)\s+(\S+)\s*(?:\t(.*))?$/;
+
+function opClass(op) {
+  if (['LD', 'ST'].includes(op)) return 'op-mem';
+  if (['LDA', 'LDC'].includes(op)) return 'op-load';
+  if (op.startsWith('J')) return 'op-jump';
+  if (['IN', 'OUT', 'HALT'].includes(op)) return 'op-io';
+  return 'op-arith';
+}
+
+function buildTMTable(data, sorted) {
+  let rows = '';
+  if (sorted) {
+    data.instructions.forEach((ins) => {
+      rows += tmRow(ins.loc, ins.op, ins.operands, ins.comment);
+    });
+  } else {
+    data.tm.split('\n').forEach((line) => {
+      if (!line.trim()) return;
+      if (line.startsWith('*')) {
+        rows += `<tr class="tm-comment"><td></td><td colspan="3">${escapeHtml(line)}</td></tr>`;
+        return;
+      }
+      const m = line.match(TM_LINE);
+      if (m) rows += tmRow(m[1], m[2], m[3], m[4] || '');
+    });
+  }
+  return `<table class="result-table tm-table">
+    <thead><tr><th>Dirección</th><th>Instrucción</th><th>Operandos</th><th>Comentario</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+function tmRow(loc, op, operands, comment) {
+  return `<tr>
+    <td class="tm-loc">${loc}</td>
+    <td><span class="tm-op ${opClass(op)}">${escapeHtml(op)}</span></td>
+    <td class="tm-operands">${escapeHtml(operands)}</td>
+    <td class="tm-desc">${escapeHtml(comment)}</td>
+  </tr>`;
+}
+
+function buildCITable(ci) {
+  const lines = ci.split('\n').filter((l, i, arr) => !(i === arr.length - 1 && !l));
+  return `<div class="ci-code">${lines.map((line, i) => {
+    const cls = line.startsWith('#') ? 'ci-comment' : line.startsWith('label') ? 'ci-label' : '';
+    return `<div class="ci-line ${cls}"><span class="ci-num">${i + 1}</span>${escapeHtml(line) || '&nbsp;'}</div>`;
+  }).join('')}</div>`;
+}
+
+function updateStaleBanner() {
+  const banner = document.getElementById('code-stale');
+  if (!banner) return;
+  const stale = lastCompiledSource !== null && editor.getValue() !== lastCompiledSource;
+  banner.classList.toggle('hidden', !stale);
+}
+
+function initCodePane() {
+  document.getElementById('tab-intermedio').addEventListener('click', (e) => {
+    const sub = e.target.closest('.sub-tab-btn');
+    if (sub) {
+      const pane = e.currentTarget;
+      pane.querySelectorAll('.sub-tab-btn').forEach((b) => b.classList.toggle('active', b === sub));
+      pane.querySelectorAll('.sub-pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === sub.dataset.sub));
+      return;
+    }
+    const btn = e.target.closest('[data-code-action="run"]');
+    if (btn) runExecute();
+  });
+  document.getElementById('tab-intermedio').addEventListener('change', (e) => {
+    if (e.target.id === 'code-sort' && lastCompile) {
+      document.getElementById('code-tm-table').innerHTML = buildTMTable(lastCompile, e.target.checked);
+    }
+  });
+}
+
+/* -- Ejecución en la TM -- */
+
+// Ejecutar siempre recompila el fuente actual, para que el código que corre
+// la TM corresponda al programa del editor.
+async function runExecute() {
+  if (tmRunning) window.electronAPI.stopTM();
+  clearConsole();
   activateTab('bottom-tabs', 'tab-resultados');
+  // Asegura espacio para ver las entradas y salidas de la TM
+  const bottom = document.getElementById('bottom-panel');
+  if (bottom.offsetHeight < 240) bottom.style.height = `${Math.min(260, window.innerHeight * 0.5)}px`;
+
+  const data = await compileProgram();
+  activateTab('right-tabs', 'tab-intermedio');
+  if (!data) return;
+  if (!data.ok) {
+    const total = (data.lexErrors || []).length + (data.syntaxErrors || []).length +
+      (data.semanticErrors || []).length + (data.generationErrors || []).length;
+    logConsole(`No se ejecuta la TM: el programa tiene ${total} error(es) ${STAGE_NAMES[data.stage] || ''}. No se generó código.`, 'tm-error');
+    return;
+  }
+
+  logConsole(`Compilación correcta · ${data.instructions.length} instrucciones TM`, 'tm-info');
+  logConsole(`Archivo cargado en la TM: ${data.tmPath}`, 'tm-dim');
+  const cells = Math.max(8, ...data.symbols.map((s) => s.loc + 1));
+  tmRunning = true;
+  setRunningUI(true);
+  setStatus('Ejecutando en la TM…', 'var(--accent)');
+  const started = await window.electronAPI.runTM(data.tmPath, cells);
+  if (!started.ok) {
+    tmRunning = false;
+    setRunningUI(false);
+    logConsole(started.message, 'tm-error');
+  }
+}
+
+function buildConsole() {
+  const pane = document.getElementById('tab-resultados');
+  pane.innerHTML = `
+    <div class="tm-console">
+      <div class="tm-toolbar">
+        <span class="tm-title">Simulador TM</span>
+        <span class="sem-spacer"></span>
+        <button class="sem-btn hidden" id="tm-stop">■ Detener</button>
+      </div>
+      <div class="tm-log" id="tm-log"><div class="tm-dim">Ejecuta el programa (F10) para compilarlo y correrlo en la TM.</div></div>
+      <div class="tm-input-row hidden" id="tm-input-row">
+        <label for="tm-input">IN ▸</label>
+        <input id="tm-input" type="text" autocomplete="off" spellcheck="false" placeholder="Escribe un número y presiona Enter">
+        <button class="sem-btn" id="tm-send">Enviar</button>
+      </div>
+    </div>`;
+
+  const send = () => {
+    const input = document.getElementById('tm-input');
+    if (!input.value.trim()) return;
+    window.electronAPI.sendTMInput(input.value.trim());
+    input.value = '';
+  };
+  document.getElementById('tm-send').addEventListener('click', send);
+  document.getElementById('tm-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') send();
+  });
+  document.getElementById('tm-stop').addEventListener('click', () => window.electronAPI.stopTM());
+}
+
+function clearConsole() {
+  document.getElementById('tm-log').innerHTML = '';
+  showInput(false);
+}
+
+function logConsole(text, cls = '') {
+  const log = document.getElementById('tm-log');
+  const line = document.createElement('div');
+  line.className = cls;
+  line.textContent = text;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+function logConsoleHtml(html) {
+  const log = document.getElementById('tm-log');
+  log.insertAdjacentHTML('beforeend', html);
+  log.scrollTop = log.scrollHeight;
+}
+
+function showInput(visible) {
+  const row = document.getElementById('tm-input-row');
+  row.classList.toggle('hidden', !visible);
+  if (visible) document.getElementById('tm-input').focus();
+}
+
+function setRunningUI(running) {
+  document.getElementById('tm-stop').classList.toggle('hidden', !running);
+  if (!running) showInput(false);
+}
+
+function handleTMEvent(event) {
+  switch (event.type) {
+    case 'start':
+      logConsole(`▶ Ejecutando (${event.instructions} instrucciones)…`, 'tm-info');
+      break;
+    case 'input':
+      logConsole(`IN: la instrucción ${event.pc} solicita un número`, 'tm-in');
+      showInput(true);
+      break;
+    case 'echo':
+      logConsole(`IN ◂ ${event.value}`, 'tm-in');
+      showInput(false);
+      break;
+    case 'invalid':
+      logConsole(`Valor no válido: "${event.text}". Escribe un número entero o real.`, 'tm-error');
+      showInput(true);
+      break;
+    case 'output':
+      logConsole(`OUT ▸ ${event.value}`, 'tm-out');
+      break;
+    case 'end':
+      tmRunning = false;
+      setRunningUI(false);
+      logConsole(`${event.result} · ${event.steps} instrucciones ejecutadas`, event.ok ? 'tm-ok' : 'tm-error');
+      logConsoleHtml(buildFinalState(event));
+      setStatus(event.ok ? 'Ejecución en TM finalizada' : 'Error durante la ejecución en TM', event.ok ? 'var(--green)' : 'var(--red)');
+      break;
+    case 'stopped':
+      tmRunning = false;
+      setRunningUI(false);
+      logConsole('Ejecución detenida por el usuario.', 'tm-error');
+      setStatus('Ejecución detenida', 'var(--yellow)');
+      break;
+    case 'error':
+      logConsole(event.message, 'tm-error');
+      break;
+    case 'exit':
+      tmRunning = false;
+      setRunningUI(false);
+      break;
+    default:
+      if (event.text) logConsole(event.text);
+  }
+}
+
+// Registros y variables al terminar (dMem[loc] de cada variable de la tabla)
+function buildFinalState(event) {
+  const names = ['ac', 'ac1', '', '', '', 'gp', 'mp', 'pc'];
+  const regs = event.registers.map((v, i) =>
+    `<td><span class="tm-reg">${i}${names[i] ? ` (${names[i]})` : ''}</span> ${escapeHtml(v)}</td>`).join('');
+  const symbols = (lastCompile && lastCompile.symbols) || [];
+  const vars = symbols.map((s) => {
+    let value = event.memory[s.loc] ?? '';
+    if (s.type === 'bool' && (value === '0' || value === '1')) value += value === '1' ? ' (true)' : ' (false)';
+    return `<tr><td>${s.loc}</td><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.type)}</td><td>${escapeHtml(value)}</td></tr>`;
+  }).join('');
+  return `
+    <details class="tm-final">
+      <summary>Estado final de la TM: registros y memoria de datos</summary>
+      <div class="tm-final-title">Registros</div>
+      <table class="tm-regs"><tr>${regs}</tr></table>
+      ${vars ? `<div class="tm-final-title">Memoria de datos (variables, base gp = 5)</div>
+      <table class="result-table tm-vars"><thead><tr><th>Dirección</th><th>Variable</th><th>Tipo</th><th>Valor</th></tr></thead>
+      <tbody>${vars}</tbody></table>` : ''}
+    </details>`;
 }
 
 /* -- Renderizado de paneles*/
@@ -685,7 +989,9 @@ function handleAction(action) {
     case 'phase-sintactico': runPhase('sintactico', false); break;
     case 'ast-grafico':      runPhase('sintactico', true);  break;
     case 'phase-semantico':  runPhase('semantico');  break;
-    case 'phase-intermedio': runPhase('intermedio'); break;
+    case 'phase-intermedio':
+      compileProgram().then(() => activateTab('right-tabs', 'tab-intermedio'));
+      break;
     case 'phase-hashtable':  runPhase('hashtable');  break;
     case 'execute':  runExecute(); break;
   }
@@ -736,6 +1042,9 @@ document.addEventListener('DOMContentLoaded', () => {
   initToolbar();
   initResize();
   initSemanticPanel();
+  initCodePane();
+  buildConsole();
+  window.electronAPI.onTMEvent(handleTMEvent);
 
   // Mostrar plataforma en status bar
   const platform = window.electronAPI.getPlatform();
