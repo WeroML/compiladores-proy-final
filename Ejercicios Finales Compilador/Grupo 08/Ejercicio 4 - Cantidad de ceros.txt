@@ -1,0 +1,13 @@
+main {
+    // Ejercicio repetitivo: cuenta los ceros hasta capturar -1
+    int x, ceros;
+    ceros = 0;
+    cin >> x;
+    while x != 0 - 1
+        if x == 0 then
+            ceros++;
+        end
+        cin >> x;
+    end
+    cout << ceros;
+}

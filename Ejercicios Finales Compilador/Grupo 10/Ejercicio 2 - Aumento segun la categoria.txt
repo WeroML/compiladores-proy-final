@@ -1,0 +1,21 @@
+main {
+    // Ejercicio selectivo: aumento según la categoría
+    int categoria;
+    float sueldo, nuevo;
+    cin >> categoria;
+    cin >> sueldo;
+    switch (categoria) {
+        case 1:
+            nuevo = sueldo * 1.15;
+        case 2:
+            nuevo = sueldo * 1.10;
+        case 3:
+            nuevo = sueldo * 1.08;
+        case 4:
+            nuevo = sueldo * 1.07;
+        default:
+            nuevo = sueldo;
+    }
+    cout << categoria;
+    cout << nuevo;
+}

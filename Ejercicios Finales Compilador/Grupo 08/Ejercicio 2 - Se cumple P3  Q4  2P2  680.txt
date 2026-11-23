@@ -1,0 +1,11 @@
+main {
+    // Ejercicio selectivo: 1 si se cumple la expresión, 0 si no
+    int p, q;
+    cin >> p;
+    cin >> q;
+    if p ^ 3 + q ^ 4 - 2 * p ^ 2 < 680 then
+        cout << 1;
+    else
+        cout << 0;
+    end
+}

@@ -1,0 +1,21 @@
+main {
+    // Ejercicio selectivo: impuesto escalonado y precio total
+    float costo, imp, total;
+    cin >> costo;
+    if costo <= 20 then
+        imp = 0.0;
+    else
+        if costo <= 40 then
+            imp = (costo - 20) * 0.3;
+        else
+            if costo > 500 then
+                imp = 20 * 0.3 + (costo - 40) * 0.5;
+            else
+                imp = 20 * 0.3 + (costo - 40) * 0.4;
+            end
+        end
+    end
+    total = costo + imp;
+    cout << imp;
+    cout << total;
+}

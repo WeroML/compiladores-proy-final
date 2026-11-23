@@ -1,0 +1,35 @@
+main {
+    // Ejercicio repetitivo: N llamadas; tipo 1 = Internacional, 2 = Nacional, 3 = Local
+    int n, i, tipo, minutos, locales;
+    float costo, total;
+    cin >> n;
+    i = 1;
+    locales = 0;
+    total = 0.0;
+    while i <= n
+        cin >> tipo;
+        cin >> minutos;
+        costo = 0.0;
+        switch (tipo) {
+            case 1:
+                costo = 7.59;
+                if minutos > 3 then
+                    costo = costo + (minutos - 3) * 3.03;
+                end
+            case 2:
+                costo = 1.20;
+                if minutos > 3 then
+                    costo = costo + (minutos - 3) * 0.48;
+                end
+            case 3:
+                locales++;
+                if locales > 50 then
+                    costo = 0.60;
+                end
+        }
+        cout << costo;
+        total = total + costo;
+        i++;
+    end
+    cout << total;
+}

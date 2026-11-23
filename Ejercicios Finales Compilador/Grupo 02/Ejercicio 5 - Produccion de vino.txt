@@ -1,0 +1,47 @@
+main {
+    // Ejercicio repetitivo: N años; por año se captura el año y los litros de los 5 tipos
+    int n, i, anio, t1, t2, t3, t4, t5;
+    int tot1, tot2, tot3, tot4, tot5, totAnio, mayor2, anioMayor2, anio3;
+    cin >> n;
+    tot1 = 0;
+    tot2 = 0;
+    tot3 = 0;
+    tot4 = 0;
+    tot5 = 0;
+    mayor2 = 0 - 1;
+    anioMayor2 = 0;
+    anio3 = 0;
+    i = 1;
+    while i <= n
+        cin >> anio;
+        cin >> t1;
+        cin >> t2;
+        cin >> t3;
+        cin >> t4;
+        cin >> t5;
+        tot1 = tot1 + t1;
+        tot2 = tot2 + t2;
+        tot3 = tot3 + t3;
+        tot4 = tot4 + t4;
+        tot5 = tot5 + t5;
+        totAnio = t1 + t2 + t3 + t4 + t5;
+        cout << anio;
+        cout << totAnio;
+        if t2 > mayor2 then
+            mayor2 = t2;
+            anioMayor2 = anio;
+        end
+        if t3 == 0 && anio3 == 0 then
+            anio3 = anio;
+        end
+        i++;
+    end
+    cout << tot1;
+    cout << tot2;
+    cout << tot3;
+    cout << tot4;
+    cout << tot5;
+    cout << anioMayor2;
+    cout << mayor2;
+    cout << anio3;
+}

@@ -1,0 +1,51 @@
+main {
+    // Ejercicio repetitivo: precios P1..P5 y ventas (clave, cantidad) hasta -1, -1
+    float p1, p2, p3, p4, p5, precio, importe, recaudacion;
+    int clave, cant, b1, b2, b3, b4, b5;
+    cin >> p1;
+    cin >> p2;
+    cin >> p3;
+    cin >> p4;
+    cin >> p5;
+    b1 = 0;
+    b2 = 0;
+    b3 = 0;
+    b4 = 0;
+    b5 = 0;
+    recaudacion = 0.0;
+    cin >> clave;
+    cin >> cant;
+    while clave != 0 - 1
+        precio = 0.0;
+        switch (clave) {
+            case 1:
+                precio = p1;
+                b1 = b1 + cant;
+            case 2:
+                precio = p2;
+                b2 = b2 + cant;
+            case 3:
+                precio = p3;
+                b3 = b3 + cant;
+            case 4:
+                precio = p4;
+                b4 = b4 + cant;
+            case 5:
+                precio = p5;
+                b5 = b5 + cant;
+        }
+        importe = precio * cant;
+        cout << clave;
+        cout << cant;
+        cout << importe;
+        recaudacion = recaudacion + importe;
+        cin >> clave;
+        cin >> cant;
+    end
+    cout << b1;
+    cout << b2;
+    cout << b3;
+    cout << b4;
+    cout << b5;
+    cout << recaudacion;
+}

@@ -1,0 +1,25 @@
+main {
+    // Ejercicio selectivo: ordena tres enteros con intercambios
+    int a, b, c, t;
+    cin >> a;
+    cin >> b;
+    cin >> c;
+    if a > b then
+        t = a;
+        a = b;
+        b = t;
+    end
+    if b > c then
+        t = b;
+        b = c;
+        c = t;
+    end
+    if a > b then
+        t = a;
+        a = b;
+        b = t;
+    end
+    cout << a;
+    cout << b;
+    cout << c;
+}

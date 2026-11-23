@@ -26,7 +26,7 @@ IADDR_SIZE = 1024
 DADDR_SIZE = 1024
 NO_REGS = 8
 PC_REG = 7
-LIMITE_PASOS_IDE = 2_000_000
+LIMITE_PASOS_IDE = 20_000_000
 
 # ──── opcodes (mismo orden y clases que tm.c) ────
 OP_RR = ["HALT", "IN", "OUT", "ADD", "SUB", "MUL", "DIV"]

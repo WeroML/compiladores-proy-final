@@ -1,0 +1,35 @@
+main {
+    // Ejercicio selectivo: carrera 1 = Economía, 2 = Computación, 3 = Administración, 4 = Contabilidad
+    int matricula, carrera, semestre, aceptado;
+    float promedio;
+    cin >> matricula;
+    cin >> carrera;
+    cin >> semestre;
+    cin >> promedio;
+    aceptado = 0;
+    switch (carrera) {
+        case 1:
+            if semestre >= 6 && promedio >= 8.8 then
+                aceptado = 1;
+            end
+        case 2:
+            if semestre > 6 && promedio > 8.5 then
+                aceptado = 1;
+            end
+        case 3:
+            if semestre > 5 && promedio > 8.5 then
+                aceptado = 1;
+            end
+        case 4:
+            if semestre > 5 && promedio > 8.5 then
+                aceptado = 1;
+            end
+    }
+    if aceptado == 1 then
+        cout << matricula;
+        cout << carrera;
+        cout << 1;
+    else
+        cout << 0;
+    end
+}

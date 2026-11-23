@@ -1,0 +1,23 @@
+main {
+    // Ejercicio repetitivo: imprime los primos menores a M y al final cuántos son
+    int m, n, d, esPrimo, cuenta;
+    cin >> m;
+    cuenta = 0;
+    n = 2;
+    while n < m
+        d = 2;
+        esPrimo = 1;
+        while d * d <= n && esPrimo == 1
+            if n % d == 0 then
+                esPrimo = 0;
+            end
+            d++;
+        end
+        if esPrimo == 1 then
+            cout << n;
+            cuenta++;
+        end
+        n++;
+    end
+    cout << cuenta;
+}

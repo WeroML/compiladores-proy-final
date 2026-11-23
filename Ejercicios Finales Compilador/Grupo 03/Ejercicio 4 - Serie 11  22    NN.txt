@@ -1,0 +1,12 @@
+main {
+    // Ejercicio repetitivo: suma de i^i para i = 1..N
+    int n, i, suma;
+    cin >> n;
+    suma = 0;
+    i = 1;
+    while i <= n
+        suma = suma + i ^ i;
+        i++;
+    end
+    cout << suma;
+}

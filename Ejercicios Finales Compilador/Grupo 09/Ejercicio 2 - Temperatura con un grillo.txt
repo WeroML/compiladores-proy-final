@@ -1,0 +1,12 @@
+main {
+    // Ejercicio selectivo: T = N / 4 + 40 (sólo si N es válido, N >= 0)
+    int n;
+    float t;
+    cin >> n;
+    if n >= 0 then
+        t = n / 4.0 + 40;
+        cout << t;
+    else
+        cout << 0 - 1;
+    end
+}

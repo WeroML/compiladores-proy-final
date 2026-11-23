@@ -1,0 +1,10 @@
+main {
+    // Ejercicio secuencial: 1 libra = 0.453592 kg, 1 pie = 0.3048 m
+    float libras, pies, kilos, metros;
+    cin >> libras;
+    cin >> pies;
+    kilos = libras * 0.453592;
+    metros = pies * 0.3048;
+    cout << kilos;
+    cout << metros;
+}

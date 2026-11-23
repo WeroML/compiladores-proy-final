@@ -1,0 +1,40 @@
+main {
+    // Ejercicio selectivo: A, B y C (diferentes) en orden descendente
+    int a, b, c, mayor, medio, menor;
+    cin >> a;
+    cin >> b;
+    cin >> c;
+    if a > b && a > c then
+        mayor = a;
+        if b > c then
+            medio = b;
+            menor = c;
+        else
+            medio = c;
+            menor = b;
+        end
+    else
+        if b > a && b > c then
+            mayor = b;
+            if a > c then
+                medio = a;
+                menor = c;
+            else
+                medio = c;
+                menor = a;
+            end
+        else
+            mayor = c;
+            if a > b then
+                medio = a;
+                menor = b;
+            else
+                medio = b;
+                menor = a;
+            end
+        end
+    end
+    cout << mayor;
+    cout << medio;
+    cout << menor;
+}

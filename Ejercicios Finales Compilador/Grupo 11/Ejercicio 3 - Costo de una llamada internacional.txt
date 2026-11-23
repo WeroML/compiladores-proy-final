@@ -1,0 +1,27 @@
+main {
+    // Ejercicio selectivo: costo = precio por minuto de la zona * minutos
+    int clave, minutos;
+    float precio, costo;
+    cin >> clave;
+    cin >> minutos;
+    switch (clave) {
+        case 12:
+            precio = 2.0;
+        case 15:
+            precio = 2.2;
+        case 18:
+            precio = 4.5;
+        case 19:
+            precio = 3.5;
+        case 23:
+            precio = 6.0;
+        case 25:
+            precio = 6.0;
+        case 29:
+            precio = 5.0;
+        default:
+            precio = 0.0;
+    }
+    costo = precio * minutos;
+    cout << costo;
+}

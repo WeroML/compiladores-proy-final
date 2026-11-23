@@ -1,0 +1,20 @@
+main {
+    // Ejercicio repetitivo: imprime los números perfectos entre 2 y N
+    int n, i, d, suma;
+    cin >> n;
+    i = 2;
+    while i <= n
+        suma = 0;
+        d = 1;
+        while d < i
+            if i % d == 0 then
+                suma = suma + d;
+            end
+            d++;
+        end
+        if suma == i then
+            cout << i;
+        end
+        i++;
+    end
+}

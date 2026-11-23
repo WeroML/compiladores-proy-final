@@ -1,0 +1,15 @@
+main {
+    // Ejercicio selectivo: mayor de tres reales (pueden repetirse)
+    float a, b, c, mayor;
+    cin >> a;
+    cin >> b;
+    cin >> c;
+    mayor = a;
+    if b > mayor then
+        mayor = b;
+    end
+    if c > mayor then
+        mayor = c;
+    end
+    cout << mayor;
+}

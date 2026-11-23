@@ -1,0 +1,29 @@
+main {
+    // Ejercicio selectivo: sueldo + horas extras (máximo 30) según la categoría
+    float sueldo, precio, pago;
+    int categoria, horas;
+    cin >> sueldo;
+    cin >> categoria;
+    cin >> horas;
+    if horas > 30 then
+        horas = 30;
+    end
+    if categoria > 4 then
+        precio = 0.0;
+    else
+        switch (categoria) {
+            case 1:
+                precio = 30.0;
+            case 2:
+                precio = 38.0;
+            case 3:
+                precio = 50.0;
+            case 4:
+                precio = 70.0;
+            default:
+                precio = 0.0;
+        }
+    end
+    pago = sueldo + horas * precio;
+    cout << pago;
+}

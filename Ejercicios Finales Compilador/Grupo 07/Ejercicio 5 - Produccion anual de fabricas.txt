@@ -1,0 +1,37 @@
+main {
+    // Ejercicio repetitivo: N fábricas; por fábrica se captura la clave y la producción de los 12 meses
+    int n, i, mes, clave, claveMayor;
+    float prod, total, mayor, julio;
+    cin >> n;
+    mayor = 0.0 - 1.0;
+    claveMayor = 0;
+    i = 1;
+    while i <= n
+        cin >> clave;
+        total = 0.0;
+        julio = 0.0;
+        mes = 1;
+        while mes <= 12
+            cin >> prod;
+            total = total + prod;
+            if mes == 7 then
+                julio = prod;
+            end
+            mes++;
+        end
+        cout << clave;
+        cout << total;
+        if julio > 3000000 then
+            cout << 1;
+        else
+            cout << 0;
+        end
+        if total > mayor then
+            mayor = total;
+            claveMayor = clave;
+        end
+        i++;
+    end
+    cout << claveMayor;
+    cout << mayor;
+}

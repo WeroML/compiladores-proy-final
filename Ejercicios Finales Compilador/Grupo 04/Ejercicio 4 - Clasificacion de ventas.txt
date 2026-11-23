@@ -1,0 +1,32 @@
+main {
+    // Ejercicio repetitivo: N ventas clasificadas en tres rangos
+    int n, i, c1, c2, c3;
+    float venta, s1, s2;
+    cin >> n;
+    c1 = 0;
+    c2 = 0;
+    c3 = 0;
+    s1 = 0.0;
+    s2 = 0.0;
+    i = 1;
+    while i <= n
+        cin >> venta;
+        if venta <= 200 then
+            c1++;
+            s1 = s1 + venta;
+        else
+            if venta < 400 then
+                c2++;
+                s2 = s2 + venta;
+            else
+                c3++;
+            end
+        end
+        i++;
+    end
+    cout << c1;
+    cout << s1;
+    cout << c2;
+    cout << s2;
+    cout << c3;
+}

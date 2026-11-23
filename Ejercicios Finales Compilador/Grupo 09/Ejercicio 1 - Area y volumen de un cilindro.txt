@@ -1,0 +1,10 @@
+main {
+    // Ejercicio secuencial: pi = 3.1416
+    float radio, altura, volumen, area;
+    cin >> radio;
+    cin >> altura;
+    volumen = 3.1416 * radio ^ 2 * altura;
+    area = 2 * 3.1416 * radio * altura;
+    cout << area;
+    cout << volumen;
+}

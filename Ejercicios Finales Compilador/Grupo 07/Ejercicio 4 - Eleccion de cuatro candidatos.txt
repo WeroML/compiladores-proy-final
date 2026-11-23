@@ -1,0 +1,36 @@
+main {
+    // Ejercicio repetitivo: votos hasta capturar 0
+    int voto, c1, c2, c3, c4, total;
+    float porcentaje;
+    c1 = 0;
+    c2 = 0;
+    c3 = 0;
+    c4 = 0;
+    cin >> voto;
+    while voto != 0
+        switch (voto) {
+            case 1:
+                c1++;
+            case 2:
+                c2++;
+            case 3:
+                c3++;
+            case 4:
+                c4++;
+        }
+        cin >> voto;
+    end
+    total = c1 + c2 + c3 + c4;
+    cout << c1;
+    porcentaje = c1 * 100.0 / total;
+    cout << porcentaje;
+    cout << c2;
+    porcentaje = c2 * 100.0 / total;
+    cout << porcentaje;
+    cout << c3;
+    porcentaje = c3 * 100.0 / total;
+    cout << porcentaje;
+    cout << c4;
+    porcentaje = c4 * 100.0 / total;
+    cout << porcentaje;
+}
