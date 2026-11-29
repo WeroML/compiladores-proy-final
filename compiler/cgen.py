@@ -29,9 +29,14 @@
 #           int → float se genera como "ac = ac + 0.0".
 #   bool  → 1 (true) / 0 (false), igual que el resultado de las
 #           comparaciones en cgen.c.
+#   cadena (sólo en cout) → cada carácter se carga con LDC (código ASCII) y se
+#           escribe con OUTC, instrucción agregada a la TM para el texto.
 
 from code_tm import EmisorTM, pc, mp, gp, ac, ac1, formatear_numero
-from semantico import nombre_identificador, lexema_literal
+import json
+
+from semantico import nombre_identificador, lexema_literal, texto_cadena
+from tm import IADDR_SIZE
 
 
 class ErrorGeneracion(Exception):
@@ -158,8 +163,16 @@ class GeneradorTM:
             e.emitRM("ST", ac, loc, gp, "read: store value")
 
         elif tipo == "cout":                                # WriteK
-            self.cGen(tree["expression"])
-            e.emitRO("OUT", ac, 0, 0, "write ac")
+            texto = texto_cadena(tree["expression"])
+            if texto is not None:
+                e.emitComment(f"-> write string {json.dumps(texto, ensure_ascii=False)}")
+                for caracter in texto:
+                    e.emitRM("LDC", ac, ord(caracter), 0, f"load char {json.dumps(caracter, ensure_ascii=False)}")
+                    e.emitRO("OUTC", ac, 0, 0, "write char")
+                e.emitComment("<- write string")
+            else:
+                self.cGen(tree["expression"])
+                e.emitRO("OUT", ac, 0, 0, "write ac")
 
         elif tipo == "if":                                  # IfK
             e.emitComment("-> if")
@@ -420,4 +433,7 @@ def codeGen(arbol, codefile, tabla, trace_code=True):
     g.cGen(arbol.get("body") if isinstance(arbol, dict) else arbol)
     e.emitComment("End of execution.")
     e.emitRO("HALT", 0, 0, 0, "")
+    if e.highEmitLoc > IADDR_SIZE:
+        raise ErrorGeneracion(f"El programa genera {e.highEmitLoc} instrucciones y la memoria de "
+                              f"instrucciones de la TM sólo tiene {IADDR_SIZE}")
     return e

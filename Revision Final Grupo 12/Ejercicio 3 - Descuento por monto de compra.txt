@@ -1,6 +1,8 @@
 main {
     // Ejercicio selectivo: descuento escalonado
     float monto, descuento, pagar;
+    cout << "=== Ejercicio 3: Descuento por monto de compra ===\n";
+    cout << "Ingrese el monto de la compra: ";
     cin >> monto;
     if monto < 500 then
         descuento = 0.0;
@@ -20,5 +22,8 @@ main {
         end
     end
     pagar = monto - descuento;
+    cout << "Descuento aplicado: $";
+    cout << descuento;
+    cout << "Total a pagar: $";
     cout << pagar;
 }

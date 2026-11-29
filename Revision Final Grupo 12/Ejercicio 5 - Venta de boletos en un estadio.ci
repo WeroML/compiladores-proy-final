@@ -1,0 +1,97 @@
+# CODIGO INTERMEDIO DE TRES DIRECCIONES
+# Extension didactica: salida paralela al codigo TM, no es la entrada de la TM.
+# Los temporales t1, t2... y etiquetas L1, L2... son simbolicos.
+
+write "=== Ejercicio 5: Venta de boletos en un estadio ===\n"
+write "Precio de la localidad 1: "
+read p1
+write "Precio de la localidad 2: "
+read p2
+write "Precio de la localidad 3: "
+read p3
+write "Precio de la localidad 4: "
+read p4
+write "Precio de la localidad 5: "
+read p5
+b1 = 0
+b2 = 0
+b3 = 0
+b4 = 0
+b5 = 0
+recaudacion = 0.0
+write "Capture cada venta (clave y cantidad). Termine con -1 y -1.\n"
+write "Clave de la venta: "
+read clave
+write "Cantidad de boletos: "
+read cant
+label L1
+t1 = 0 - 1
+t2 = clave != t1
+if_false t2 goto L2
+precio = 0.0
+t3 = clave == 1
+if_false t3 goto L4
+precio = p1
+t4 = b1 + cant
+b1 = t4
+goto L3
+label L4
+t5 = clave == 2
+if_false t5 goto L5
+precio = p2
+t6 = b2 + cant
+b2 = t6
+goto L3
+label L5
+t7 = clave == 3
+if_false t7 goto L6
+precio = p3
+t8 = b3 + cant
+b3 = t8
+goto L3
+label L6
+t9 = clave == 4
+if_false t9 goto L7
+precio = p4
+t10 = b4 + cant
+b4 = t10
+goto L3
+label L7
+t11 = clave == 5
+if_false t11 goto L8
+precio = p5
+t12 = b5 + cant
+b5 = t12
+goto L3
+label L8
+label L3
+t13 = (float) cant
+t14 = precio * t13
+importe = t14
+write "  Venta -> clave: "
+write clave
+write "  Venta -> cantidad: "
+write cant
+write "  Venta -> importe: $"
+write importe
+t15 = recaudacion + importe
+recaudacion = t15
+write "Clave de la venta: "
+read clave
+write "Cantidad de boletos: "
+read cant
+goto L1
+label L2
+write "Boletos vendidos localidad 1: "
+write b1
+write "Boletos vendidos localidad 2: "
+write b2
+write "Boletos vendidos localidad 3: "
+write b3
+write "Boletos vendidos localidad 4: "
+write b4
+write "Boletos vendidos localidad 5: "
+write b5
+write "Recaudacion total del estadio: $"
+write recaudacion
+halt

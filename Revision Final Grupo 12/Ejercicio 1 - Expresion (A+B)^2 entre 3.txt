@@ -2,8 +2,12 @@ main {
     // Ejercicio secuencial: (A + B)^2 / 3 con resultado real
     int a, b;
     float resultado;
+    cout << "=== Ejercicio 1: (A + B)^2 / 3 ===\n";
+    cout << "Ingrese A: ";
     cin >> a;
+    cout << "Ingrese B: ";
     cin >> b;
     resultado = (a + b) ^ 2 / 3.0;
+    cout << "(A + B)^2 / 3 = ";
     cout << resultado;
 }

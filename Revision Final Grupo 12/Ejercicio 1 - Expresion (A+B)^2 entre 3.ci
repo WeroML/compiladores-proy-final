@@ -1,0 +1,17 @@
+# CODIGO INTERMEDIO DE TRES DIRECCIONES
+# Extension didactica: salida paralela al codigo TM, no es la entrada de la TM.
+# Los temporales t1, t2... y etiquetas L1, L2... son simbolicos.
+
+write "=== Ejercicio 1: (A + B)^2 / 3 ===\n"
+write "Ingrese A: "
+read a
+write "Ingrese B: "
+read b
+t1 = a + b
+t2 = t1 ^ 2
+t3 = (float) t2
+t4 = t3 / 3.0
+resultado = t4
+write "(A + B)^2 / 3 = "
+write resultado
+halt

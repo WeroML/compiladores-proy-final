@@ -48,6 +48,7 @@ function registerCompilerLanguage() {
       root: [
         [/\/\*/, 'comment.block', '@comment'],
         [/\/\/.*$/, 'comment.line'],
+        [/"(?:[^"\\]|\\.)*"/, 'string'],
         [/\b(?:if|then|else|end|do|while|until|switch|case|default|int|float|bool|main|cin|cout|true|false)\b/, 'keyword.reserved'],
         [/\b\d+\.\d+\b/, 'number.real'],
         [/\b\d+\b/, 'number.integer'],
@@ -81,6 +82,7 @@ function registerCompilerLanguage() {
       { token: 'keyword.reserved', foreground: 'CBA6F7' },
       { token: 'operator.arithmetic', foreground: 'FAB387' },
       { token: 'operator.logicalrelational', foreground: '74C7EC' },
+      { token: 'string', foreground: 'A6E3A1' },
     ],
     colors: {
       'editor.background': '#1E1E2E',
@@ -567,7 +569,7 @@ function handleTMEvent(event) {
       logConsole(`▶ Ejecutando (${event.instructions} instrucciones)…`, 'tm-info');
       break;
     case 'input':
-      logConsole(`IN: la instrucción ${event.pc} solicita un número`, 'tm-in');
+      logConsole(event.prompt ? `IN: ${event.prompt}` : `IN: la instrucción ${event.pc} solicita un número`, 'tm-in');
       showInput(true);
       break;
     case 'echo':

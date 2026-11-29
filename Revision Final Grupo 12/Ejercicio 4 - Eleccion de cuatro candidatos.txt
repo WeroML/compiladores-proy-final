@@ -2,10 +2,13 @@ main {
     // Ejercicio repetitivo: votos hasta capturar 0
     int voto, c1, c2, c3, c4, total;
     float porcentaje;
+    cout << "=== Ejercicio 4: Eleccion de cuatro candidatos ===\n";
+    cout << "Capture los votos (1 a 4), uno por uno. Termine con 0.\n";
     c1 = 0;
     c2 = 0;
     c3 = 0;
     c4 = 0;
+    cout << "Voto: ";
     cin >> voto;
     while voto != 0
         switch (voto) {
@@ -18,19 +21,30 @@ main {
             case 4:
                 c4++;
         }
+        cout << "Voto: ";
         cin >> voto;
     end
     total = c1 + c2 + c3 + c4;
+    cout << "Total de votos: ";
+    cout << total;
+    cout << "Candidato 1 - votos: ";
     cout << c1;
     porcentaje = c1 * 100.0 / total;
+    cout << "Candidato 1 - porcentaje: ";
     cout << porcentaje;
+    cout << "Candidato 2 - votos: ";
     cout << c2;
     porcentaje = c2 * 100.0 / total;
+    cout << "Candidato 2 - porcentaje: ";
     cout << porcentaje;
+    cout << "Candidato 3 - votos: ";
     cout << c3;
     porcentaje = c3 * 100.0 / total;
+    cout << "Candidato 3 - porcentaje: ";
     cout << porcentaje;
+    cout << "Candidato 4 - votos: ";
     cout << c4;
     porcentaje = c4 * 100.0 / total;
+    cout << "Candidato 4 - porcentaje: ";
     cout << porcentaje;
 }

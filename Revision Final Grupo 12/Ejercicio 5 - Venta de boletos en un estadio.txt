@@ -2,10 +2,16 @@ main {
     // Ejercicio repetitivo: precios P1..P5 y ventas (clave, cantidad) hasta -1, -1
     float p1, p2, p3, p4, p5, precio, importe, recaudacion;
     int clave, cant, b1, b2, b3, b4, b5;
+    cout << "=== Ejercicio 5: Venta de boletos en un estadio ===\n";
+    cout << "Precio de la localidad 1: ";
     cin >> p1;
+    cout << "Precio de la localidad 2: ";
     cin >> p2;
+    cout << "Precio de la localidad 3: ";
     cin >> p3;
+    cout << "Precio de la localidad 4: ";
     cin >> p4;
+    cout << "Precio de la localidad 5: ";
     cin >> p5;
     b1 = 0;
     b2 = 0;
@@ -13,7 +19,10 @@ main {
     b4 = 0;
     b5 = 0;
     recaudacion = 0.0;
+    cout << "Capture cada venta (clave y cantidad). Termine con -1 y -1.\n";
+    cout << "Clave de la venta: ";
     cin >> clave;
+    cout << "Cantidad de boletos: ";
     cin >> cant;
     while clave != 0 - 1
         precio = 0.0;
@@ -35,17 +44,28 @@ main {
                 b5 = b5 + cant;
         }
         importe = precio * cant;
+        cout << "  Venta -> clave: ";
         cout << clave;
+        cout << "  Venta -> cantidad: ";
         cout << cant;
+        cout << "  Venta -> importe: $";
         cout << importe;
         recaudacion = recaudacion + importe;
+        cout << "Clave de la venta: ";
         cin >> clave;
+        cout << "Cantidad de boletos: ";
         cin >> cant;
     end
+    cout << "Boletos vendidos localidad 1: ";
     cout << b1;
+    cout << "Boletos vendidos localidad 2: ";
     cout << b2;
+    cout << "Boletos vendidos localidad 3: ";
     cout << b3;
+    cout << "Boletos vendidos localidad 4: ";
     cout << b4;
+    cout << "Boletos vendidos localidad 5: ";
     cout << b5;
+    cout << "Recaudacion total del estadio: $";
     cout << recaudacion;
 }

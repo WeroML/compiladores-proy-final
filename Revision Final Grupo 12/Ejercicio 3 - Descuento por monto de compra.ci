@@ -1,0 +1,47 @@
+# CODIGO INTERMEDIO DE TRES DIRECCIONES
+# Extension didactica: salida paralela al codigo TM, no es la entrada de la TM.
+# Los temporales t1, t2... y etiquetas L1, L2... son simbolicos.
+
+write "=== Ejercicio 3: Descuento por monto de compra ===\n"
+write "Ingrese el monto de la compra: "
+read monto
+t1 = (float) 500
+t2 = monto < t1
+if_false t2 goto L1
+descuento = 0.0
+goto L2
+label L1
+t3 = (float) 1000
+t4 = monto <= t3
+if_false t4 goto L3
+t5 = monto * 0.05
+descuento = t5
+goto L4
+label L3
+t6 = (float) 7000
+t7 = monto <= t6
+if_false t7 goto L5
+t8 = monto * 0.11
+descuento = t8
+goto L6
+label L5
+t9 = (float) 15000
+t10 = monto <= t9
+if_false t10 goto L7
+t11 = monto * 0.18
+descuento = t11
+goto L8
+label L7
+t12 = monto * 0.25
+descuento = t12
+label L8
+label L6
+label L4
+label L2
+t13 = monto - descuento
+pagar = t13
+write "Descuento aplicado: $"
+write descuento
+write "Total a pagar: $"
+write pagar
+halt

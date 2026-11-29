@@ -11,6 +11,10 @@
 #   - LDC acepta constantes reales (p. ej. "LDC 0,2.5(0)").
 #   - DIV entre enteros trunca hacia cero, como en C; con reales divide.
 #   - IN acepta un número entero o real.
+#   - OUTC r escribe el carácter cuyo código es reg(r) (texto de cout). El
+#     texto se acumula en la línea actual, como en C++: un OUT numérico lo
+#     escribe junto con el número, "\n" termina la línea y, si un IN pide un
+#     dato, el texto pendiente se muestra como mensaje de esa petición.
 #
 # Uso:
 #   python3 tm.py programa.tm          consola interactiva, como tm.exe
@@ -22,14 +26,14 @@ import sys
 from pathlib import Path
 
 # ──── const ────
-IADDR_SIZE = 1024
+IADDR_SIZE = 8192   # tm.c usa 1024 ("increase for large programs"); el texto de cout ocupa 2 instrucciones por carácter
 DADDR_SIZE = 1024
 NO_REGS = 8
 PC_REG = 7
 LIMITE_PASOS_IDE = 20_000_000
 
 # ──── opcodes (mismo orden y clases que tm.c) ────
-OP_RR = ["HALT", "IN", "OUT", "ADD", "SUB", "MUL", "DIV"]
+OP_RR = ["HALT", "IN", "OUT", "ADD", "SUB", "MUL", "DIV", "OUTC"]
 OP_RM = ["LD", "ST"]
 OP_RA = ["LDA", "LDC", "JLT", "JLE", "JGT", "JGE", "JEQ", "JNE"]
 OPCLASS = {**{op: "RR" for op in OP_RR}, **{op: "RM" for op in OP_RM}, **{op: "RA" for op in OP_RA}}
@@ -109,8 +113,9 @@ class TM:
         self.iMem = [Instruccion() for _ in range(IADDR_SIZE)]
         self.dMem = [0] * DADDR_SIZE
         self.reg = [0] * NO_REGS
-        self.entrada = entrada or self.entrada_consola     # función que devuelve un número
-        self.salida = salida or (lambda v: print(f"Resultado del programa (OUT): {formatear(v)}"))
+        self.entrada = entrada or self.entrada_consola     # función(mensaje) que devuelve un número
+        self.salida = salida or (lambda texto: print(f"Resultado del programa (OUT): {texto}"))
+        self.pendiente = ""                                 # texto de OUTC aún sin escribir
         self.pasos = 0
         self.reiniciar()
 
@@ -118,7 +123,13 @@ class TM:
         self.reg = [0] * NO_REGS
         self.dMem = [0] * DADDR_SIZE
         self.dMem[0] = DADDR_SIZE - 1
+        self.pendiente = ""
         self.pasos = 0
+
+    def vaciar_texto(self):
+        if self.pendiente:
+            self.salida(self.pendiente)
+            self.pendiente = ""
 
     # ──── readInstructions ────
     def leer_instrucciones(self, texto):
@@ -189,14 +200,24 @@ class TM:
         op = ins.iop
         reg = self.reg
         if op == "HALT":
+            self.vaciar_texto()
             return srHALT
         if op == "IN":
-            valor = self.entrada()
+            mensaje, self.pendiente = self.pendiente, ""
+            valor = self.entrada(mensaje)
             if valor is None:
                 return srHALT
             reg[r] = valor
         elif op == "OUT":
-            self.salida(reg[r])
+            texto, self.pendiente = self.pendiente + formatear(reg[r]), ""
+            self.salida(texto)
+        elif op == "OUTC":
+            caracter = chr(int(reg[r]))
+            if caracter == "\n":
+                texto, self.pendiente = self.pendiente, ""
+                self.salida(texto)
+            else:
+                self.pendiente += caracter
         elif op == "ADD":
             reg[r] = reg[s] + reg[t]
         elif op == "SUB":
@@ -248,9 +269,9 @@ class TM:
         return ""
 
     @staticmethod
-    def entrada_consola():
+    def entrada_consola(mensaje=""):
         while True:
-            print("Ingrese un numero (IN): ", end="", flush=True)
+            print(f"{mensaje}(IN) " if mensaje else "Ingrese un numero (IN): ", end="", flush=True)
             linea = sys.stdin.readline()
             if not linea:
                 return None
@@ -385,9 +406,9 @@ def emitir(evento):
 
 
 def ejecutar_ide(ruta, max_datos=32):
-    def entrada():
+    def entrada(mensaje=""):
         while True:
-            emitir({"type": "input", "pc": tm.reg[PC_REG] - 1})
+            emitir({"type": "input", "pc": tm.reg[PC_REG] - 1, "prompt": mensaje})
             linea = sys.stdin.readline()
             if not linea:
                 return None
@@ -398,8 +419,8 @@ def ejecutar_ide(ruta, max_datos=32):
                 return valor
             emitir({"type": "invalid", "text": texto, "message": "Illegal value"})
 
-    def salida(valor):
-        emitir({"type": "output", "value": formatear(valor), "pc": tm.reg[PC_REG] - 1})
+    def salida(texto):
+        emitir({"type": "output", "value": texto, "pc": tm.reg[PC_REG] - 1})
 
     tm = TM(entrada, salida)
     try:

@@ -1,11 +1,16 @@
 main {
-    // Ejercicio selectivo: 1 si se cumple la expresión, 0 si no
+    // Ejercicio selectivo: indica si P^3 + Q^4 - 2*P^2 < 680
     int p, q;
+    cout << "=== Ejercicio 2: P^3 + Q^4 - 2*P^2 < 680 ===\n";
+    cout << "Ingrese P: ";
     cin >> p;
+    cout << "Ingrese Q: ";
     cin >> q;
     if p ^ 3 + q ^ 4 - 2 * p ^ 2 < 680 then
+        cout << "P y Q SI satisfacen la expresion (1 = si): ";
         cout << 1;
     else
+        cout << "P y Q NO satisfacen la expresion (0 = no): ";
         cout << 0;
     end
 }

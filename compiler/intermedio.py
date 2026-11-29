@@ -5,7 +5,9 @@
 # etiquetas (L1, L2, ...) en un archivo .ci. Es una salida paralela para su
 # estudio: NO es la entrada de la TM ni se transforma en el archivo .tm.
 
-from semantico import nombre_identificador, lexema_literal
+import json
+
+from semantico import nombre_identificador, lexema_literal, texto_cadena
 
 
 class ErrorIntermedio(Exception):
@@ -85,7 +87,11 @@ class ContextoIR:
         elif tipo == "cin":
             self.emitir(f"read {nombre_identificador(nodo['identifier'])}")
         elif tipo == "cout":
-            self.emitir(f"write {self.expresion(nodo['expression'])}")
+            texto = texto_cadena(nodo["expression"])
+            if texto is not None:
+                self.emitir(f"write {json.dumps(texto, ensure_ascii=False)}")
+            else:
+                self.emitir(f"write {self.expresion(nodo['expression'])}")
         elif tipo == "if":
             resultado = self.expresion(nodo.get("test"))
             et1 = self.nueva_etiqueta()

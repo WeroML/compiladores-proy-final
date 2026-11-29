@@ -37,6 +37,7 @@ import sintactico as sintactico_module
 INT = "int"
 FLOAT = "float"
 BOOL = "bool"
+CADENA = "cadena"        # sólo para el texto de cout
 ERROR = "error"          # tipo interno para evitar errores en cascada
 
 NUMERICOS = {INT, FLOAT}
@@ -71,6 +72,27 @@ def lexema_literal(nodo):
     if tipo.startswith("Literal: "):
         return tipo[len("Literal: "):]
     return None
+
+
+ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
+
+
+def texto_cadena(nodo):
+    """Texto de un nodo 'Cadena: "..."' con los escapes \n, \t, \" y \\ ya
+    interpretados, o None si el nodo no es una cadena."""
+    tipo = nodo.get("type", "") if isinstance(nodo, dict) else ""
+    if not tipo.startswith("Cadena: "):
+        return None
+    crudo = tipo[len("Cadena: "):][1:-1]
+    texto, i = [], 0
+    while i < len(crudo):
+        if crudo[i] == "\\" and i + 1 < len(crudo):
+            texto.append(ESCAPES.get(crudo[i + 1], crudo[i + 1]))
+            i += 2
+        else:
+            texto.append(crudo[i])
+            i += 1
+    return "".join(texto)
 
 
 def formatear_valor(valor):
@@ -398,7 +420,14 @@ class AnalizadorSemantico:
         self.anotar(nodo, tipo=tipo)
 
     def sent_out(self, nodo):
-        tipo, valor = self.expresion(nodo.get("expression"))
+        expresion = nodo.get("expression")
+        if texto_cadena(expresion) is not None:
+            # Cadena de texto: sólo puede usarse como dato de salida
+            self.anotar(expresion, tipo=CADENA, regla="cadena.tipo = cadena")
+            self.anotar(nodo, tipo=CADENA)
+            self.registrar("VERIFICAR", nodo, "cout de una cadena de texto: válido")
+            return
+        tipo, valor = self.expresion(expresion)
         self.anotar(nodo, tipo=tipo, val=valor)
 
     def condicion(self, nodo_cond, nodo_sentencia, construccion):
@@ -804,6 +833,10 @@ class Evaluador:
         self.registrar("LEER", nodo, f"cin {simbolo.nombre}: el valor se conoce hasta la ejecución")
 
     def sent_out(self, nodo):
+        texto = texto_cadena(nodo.get("expression"))
+        if texto is not None:
+            self.registrar("MOSTRAR", nodo, f"cout → {json.dumps(texto, ensure_ascii=False)}")
+            return
         valor = self.expresion(nodo.get("expression"))
         self.anotar_valor(nodo, valor)
         self.registrar("MOSTRAR", nodo, f"cout → {self.texto(valor)}")

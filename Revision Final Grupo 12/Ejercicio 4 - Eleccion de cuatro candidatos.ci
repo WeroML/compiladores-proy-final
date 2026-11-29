@@ -1,0 +1,87 @@
+# CODIGO INTERMEDIO DE TRES DIRECCIONES
+# Extension didactica: salida paralela al codigo TM, no es la entrada de la TM.
+# Los temporales t1, t2... y etiquetas L1, L2... son simbolicos.
+
+write "=== Ejercicio 4: Eleccion de cuatro candidatos ===\n"
+write "Capture los votos (1 a 4), uno por uno. Termine con 0.\n"
+c1 = 0
+c2 = 0
+c3 = 0
+c4 = 0
+write "Voto: "
+read voto
+label L1
+t1 = voto != 0
+if_false t1 goto L2
+t2 = voto == 1
+if_false t2 goto L4
+t3 = c1 + 1
+c1 = t3
+goto L3
+label L4
+t4 = voto == 2
+if_false t4 goto L5
+t5 = c2 + 1
+c2 = t5
+goto L3
+label L5
+t6 = voto == 3
+if_false t6 goto L6
+t7 = c3 + 1
+c3 = t7
+goto L3
+label L6
+t8 = voto == 4
+if_false t8 goto L7
+t9 = c4 + 1
+c4 = t9
+goto L3
+label L7
+label L3
+write "Voto: "
+read voto
+goto L1
+label L2
+t10 = c1 + c2
+t11 = t10 + c3
+t12 = t11 + c4
+total = t12
+write "Total de votos: "
+write total
+write "Candidato 1 - votos: "
+write c1
+t13 = (float) c1
+t14 = t13 * 100.0
+t15 = (float) total
+t16 = t14 / t15
+porcentaje = t16
+write "Candidato 1 - porcentaje: "
+write porcentaje
+write "Candidato 2 - votos: "
+write c2
+t17 = (float) c2
+t18 = t17 * 100.0
+t19 = (float) total
+t20 = t18 / t19
+porcentaje = t20
+write "Candidato 2 - porcentaje: "
+write porcentaje
+write "Candidato 3 - votos: "
+write c3
+t21 = (float) c3
+t22 = t21 * 100.0
+t23 = (float) total
+t24 = t22 / t23
+porcentaje = t24
+write "Candidato 3 - porcentaje: "
+write porcentaje
+write "Candidato 4 - votos: "
+write c4
+t25 = (float) c4
+t26 = t25 * 100.0
+t27 = (float) total
+t28 = t26 / t27
+porcentaje = t28
+write "Candidato 4 - porcentaje: "
+write porcentaje
+halt

@@ -1,0 +1,25 @@
+# CODIGO INTERMEDIO DE TRES DIRECCIONES
+# Extension didactica: salida paralela al codigo TM, no es la entrada de la TM.
+# Los temporales t1, t2... y etiquetas L1, L2... son simbolicos.
+
+write "=== Ejercicio 2: P^3 + Q^4 - 2*P^2 < 680 ===\n"
+write "Ingrese P: "
+read p
+write "Ingrese Q: "
+read q
+t1 = p ^ 3
+t2 = q ^ 4
+t3 = t1 + t2
+t4 = p ^ 2
+t5 = 2 * t4
+t6 = t3 - t5
+t7 = t6 < 680
+if_false t7 goto L1
+write "P y Q SI satisfacen la expresion (1 = si): "
+write 1
+goto L2
+label L1
+write "P y Q NO satisfacen la expresion (0 = no): "
+write 0
+label L2
+halt

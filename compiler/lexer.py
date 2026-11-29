@@ -47,9 +47,12 @@ REGLAS_TOKENS = [
     ("RELACIONAL",             re.compile(r"<=|>=|!=|==|<|>")),
     ("ARITMETICO",             re.compile(r"\+|-|\*|/|%|\^")),
     ("ASIGNACION",             re.compile(r"=")),
-    ("SIMBOLO",                re.compile(r"[(){};,:\"']")),
+    ("CADENA",                 re.compile(r'"(?:[^"\\\n]|\\.)*"')),  # Ej: "Ingrese A: "
+    ("SIMBOLO",                re.compile(r"[(){};,:']")),
     ("IDENTIFICADOR",          re.compile(r"[A-Za-z][A-Za-z0-9]*")),
 ]
+
+REGLAS_TOKENS_CADENA = dict(REGLAS_TOKENS)["CADENA"]
 
 # Crea un diccionario que representa un token reconocido
 def construir_token(tipo, lexema, linea, columna):
@@ -178,6 +181,16 @@ def analizar(codigo_fuente):
                     )
                 )
                 break
+
+        # Cadena sin comilla de cierre en la misma línea
+        if restante.startswith('"') and REGLAS_TOKENS_CADENA.match(restante) is None:
+            fin = restante.find("\n")
+            lexema = restante if fin < 0 else restante[:fin]
+            errores.append(construir_error(lexema, linea, columna,
+                                           f"Cadena no cerrada: '{formatear_lexema(lexema)}'"))
+            linea, columna = avanzar_posicion(lexema, linea, columna)
+            indice += len(lexema)
+            continue
 
         encontrado = False
 

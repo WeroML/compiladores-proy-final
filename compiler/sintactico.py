@@ -10,7 +10,7 @@
 #   iteracion → while expresion (lista_sentencias end | { lista_declaracion } [;])
 #   repeticion → do lista_sentencias (while | until) expresion
 #   sent_in → cin [>>] id ;
-#   sent_out → cout [<<] expresion ;
+#   sent_out → cout [<<] (cadena | expresion) ;
 #   asignacion → id = sent_expresion | id ++ ; | id -- ;
 #   sent_expresion → expresion ; | ;
 #   expresion → expresion_relacional (log_op expresion_relacional)*
@@ -572,7 +572,12 @@ class Parser:
         if self.coincide("SALIDA"):
             self.avanzar()
 
-        expr = self.expresion()
+        # Cadena de texto: sólo se permite como dato de salida
+        if self.coincide("CADENA"):
+            tok = self.avanzar()
+            expr = {"type": f"Cadena: {tok.lexeme}", **self.pos(tok)}
+        else:
+            expr = self.expresion()
 
         if not self.coincide("SIMBOLO", ";"):
             self.registrar_error(
